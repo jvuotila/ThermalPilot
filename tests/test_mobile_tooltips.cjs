@@ -58,8 +58,9 @@ help.emit('click',event(anchor));const beforeResize=positioned;resize();assert.e
 panel.settingTooltipCleanup();assert.equal(observerDisconnected,true);
 for(const node of [document,window,help,nativeHelp])assert([...node.listeners.values()].every(list=>list.length===0));
 const cssSource=fs.readFileSync(path.join(__dirname,'../custom_components/thermal_pilot/frontend/panel.js'),'utf8');
-assert.match(cssSource,/@media\(max-width:600px\)\{\s*\.retention-card \.retention-numeric\{display:none\}/);
-assert.match(cssSource,/\.retention-card \.retention-rating\{box-sizing:border-box;max-width:100%;white-space:normal;overflow-wrap:normal;word-break:normal\}/);
+assert.match(cssSource,/@media\(max-width:600px\)\{\s*\.retention-table \.retention-numeric\{display:none\}\s*\.retention-table\{width:100%;table-layout:fixed\}/);
+assert.match(cssSource,/\.retention-table th:last-child\{width:58%\}/);
+assert.match(cssSource,/\.retention-table \.retention-rating\{[^}]*overflow-wrap:anywhere;clip-path:none/);
 assert.match(cssSource,/\.season-archives \.archive-numeric\{display:none\}/);
 // Table cells use nowrap; help must explicitly wrap and retain paragraph breaks.
 const tooltipCss=cssSource.match(/\.setting-tooltip\{([^}]+)\}/)[1];
