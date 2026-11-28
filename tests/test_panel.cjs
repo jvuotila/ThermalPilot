@@ -1644,7 +1644,7 @@ assert.doesNotMatch(forecastChart.priceChart(true),/Selected period:.*recorded a
  for(const [hours,label] of [[24,'2 days'],[48,'3 days'],[96,'5 days'],[144,'7 days']]){
   periods.historyHours=hours;const html=periods.historyView();
   assert.match(html,new RegExp('<option value="'+hours+'" selected>'+label+'</option>'));
-  const options=Array.from(html.match(/<select id="history-hours"[^>]*>([\s\S]*?)<\/select>/)[1].matchAll(/value="(\d+)"/g),m=>Number(m[1]));assert.deepEqual(options,[24,48,96,144]);
+  const options=Array.from(html.match(/<select id="history-hours"[^>]*>([\s\S]*?)<\/select>/)[1].matchAll(/value="(\d+)"/g),m=>Number(m[1]));assert.deepEqual(options,[24,48,96,144,336,720]);
  }
  periods.settings.language='fi';assert.match(periods.historyView(),/>3 päivää<\/option>/);
 }
@@ -2330,4 +2330,44 @@ console.log('New room and zone headings follow the selected language without tra
  await firstEntry;
  assert.equal(panel.history,null);
  console.log('History paints before chart data, ignores stale responses, and distinguishes load errors from empty history.');
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+(async ()=>{
+ const history=new Component(),calls=[];
+ history.tab='history';
+ history._panel={config:{entry_id:'hourly'}};
+ history.settings={language:'fi',house_heat_source:'electric_resistance',rooms:[{id:'r',name:'Study'}]};
+ const hour=Math.floor(Date.now()/3600000)*3600-7200;
+ history.info={data:{price_chart:[10,20,30,40].map((price,index)=>({
+  start:new Date((hour+3600+index*900)*1000).toISOString(),
+  end:new Date((hour+4500+index*900)*1000).toISOString(),price,
+ }))}};
+ const summary={
+  rows:[{room_id:'r',time:hour,temperature:20,temperature_min:19,temperature_max:21,
+         heat_seconds:1200,cool_seconds:600,suggested_seconds:1800}],
+  prices:[{time:hour,price:30,price_min:10,price_max:50}],
+  outdoor:[{time:hour,outdoor:-5,outdoor_min:-7,outdoor_max:-3}],
+ };
+ history.render=()=>{};
+ history.call=async(type,args)=>{calls.push([type,args]);return args.resolution?summary:[];};
+ for(const hours of [336,720]){
+  await history.setHistoryPeriod(hours);
+  assert.equal(calls.at(-1)[1].resolution,'hourly');
+  assert.equal(calls.at(-1)[1].hours,hours);
+  assert.match(history.historyPeriodSelector(),new RegExp(`value="${hours}" selected`));
+  const chart=history.priceChart(true);
+  assert.equal((chart.match(/data-hourly-price=/g)||[]).length,2);
+  assert.match(chart,/25\.00 c\/kWh \(10\.00–40\.00 c\/kWh\)/);
+  assert.match(chart,/30\.00 c\/kWh \(10\.00–50\.00 c\/kWh\)/);
+  assert.match(chart,/data-hourly-activity=/);
+  assert.match(chart,/20 min/);
+  assert.match(chart,/10 min/);
+  assert.match(history.historyRoomChart('r'),/min–max/);
+  assert.equal((history.historyRoomChart('r').match(/<polyline /g)||[]).length,3);
+ }
+ await history.setHistoryPeriod(144);
+ assert.equal(calls.at(-1)[1].resolution,undefined);
+ assert.equal(history.hourlyHistory,null);
+ assert.doesNotMatch(history.priceChart(true),/data-hourly-price=/);
+ console.log('Long History uses hourly price, temperature and activity summaries.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -12,6 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN, VERSION, PLATFORMS, DEFAULTS, ROOM_DEFAULTS, ZONE_DEFAULTS, FIREPLACE_DEFAULTS
 from .config import validate, stored_settings, confirm_control_settings, SOURCE_FIELDS, ROOM_FIELDS, ZONE_FIELDS, FIREPLACE_FIELDS
 from .coordinator import PilotCoordinator
+from .history import HISTORY_HOUR_SECONDS
 from .backup_http import BackupView
 from .sources import price_provider_options, check_sources
 
@@ -364,6 +365,7 @@ async def ws_save(hass, connection, msg):
     vol.Required('entry_id'):str,
     vol.Optional('hours',default=48):vol.All(vol.Coerce(int),vol.Range(min=1,max=2160)),
     vol.Optional('chart'):vol.In(('plan', 'history')),
+    vol.Optional('resolution'):vol.In(('hourly',)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -373,6 +375,11 @@ async def ws_history(hass, connection, msg):
         cutoff = now.timestamp() - msg['hours'] * 3600
         if msg.get('chart') == 'plan':
             rows = await c.read_plan_history(msg['hours'], now)
+        elif msg.get('chart') == 'history' and msg.get('resolution') == 'hourly':
+            cutoff = cutoff // HISTORY_HOUR_SECONDS * HISTORY_HOUR_SECONDS
+            rows = await hass.async_add_executor_job(
+                c.history_db.read_hourly_chart, cutoff, now.timestamp(),
+            )
         elif msg.get('chart') == 'history':
             rows = await hass.async_add_executor_job(c.history_db.read_chart, cutoff, now.timestamp() - 24 * 3600)
         else:

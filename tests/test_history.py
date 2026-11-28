@@ -119,6 +119,40 @@ class HistoryTests(unittest.TestCase):
             with self.subTest(cutoff=cutoff):
                 self.assertEqual(self.db.trim_plan_chart(broad, cutoff), self.db.read_chart(cutoff))
 
+    def test_hourly_history_keeps_ranges_durations_and_missing_hours(self):
+        self.db.append([
+            {**self.row(3450), 'temperature': 19, 'price': 10, 'suggested_heat': True},
+            {**self.row(3600), 'temperature': 20, 'price': 30, 'activity': 0, 'pump_mode': 'cool'},
+            {**self.row(3900), 'temperature': 22, 'outdoor': -4, 'price': 30, 'activity': 0},
+            {**self.row(4500), 'temperature': 21, 'outdoor': -4, 'price': 50, 'activity': 0},
+            {**self.row(3600), 'room_id': 'another', 'price': 30, 'activity': 0},
+            {**self.row(10800), 'price': 0},
+        ], 0)
+        self.db.append_zones([
+            {'zone_id': 'pump', 'room_id': 'zone:pump', 'time': 3550, 'zone_mode': 'heat'},
+            {'zone_id': 'pump', 'room_id': 'zone:pump', 'time': 3650, 'zone_mode': 'cool'},
+        ], 0)
+        data = self.db.read_hourly_chart(3500, 10860)
+        rooms = {row['time']: row for row in data['rows'] if row.get('room_id') == 'test'}
+        self.assertEqual(set(rooms), {0, 3600, 10800})
+        self.assertEqual(rooms[0]['heat_seconds'], 100)
+        self.assertEqual(rooms[0]['suggested_seconds'], 100)
+        self.assertNotIn('temperature', rooms[0])
+        self.assertEqual(rooms[3600]['cool_seconds'], 300)
+        self.assertEqual(rooms[3600]['temperature'], 21)
+        self.assertEqual(rooms[3600]['temperature_min'], 20)
+        self.assertEqual(rooms[3600]['temperature_max'], 22)
+        self.assertEqual(rooms[10800]['heat_seconds'], 60)
+        zones = {row['time']: row for row in data['rows'] if row.get('zone_id') == 'pump'}
+        self.assertEqual(zones[0]['heat_seconds'], 50)
+        self.assertEqual(zones[3600]['heat_seconds'], 50)
+        self.assertEqual(zones[3600]['cool_seconds'], 300)
+        self.assertEqual(data['prices'][0], {'time': 3600, 'price': 40, 'price_min': 30, 'price_max': 50})
+        self.assertEqual(data['prices'][1]['price'], 0)
+        self.assertEqual(data['outdoor'][0], {
+            'time': 3600, 'outdoor': -6, 'outdoor_min': -10, 'outdoor_max': -4,
+        })
+
     def test_different_actual_heating_is_reported_and_context_changes_are_excluded(self):
         self.db.record_forecasts(self.forecast_room(demand=True),0,-1)
         self.db.append(self.observed_forecast_rows(activity=0),-1)

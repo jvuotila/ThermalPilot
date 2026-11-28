@@ -5,7 +5,9 @@ import json
 import sqlite3
 from bisect import bisect_left
 from datetime import datetime, timezone
+from collections import defaultdict
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 
 from .cop import (
     COP_HISTORY_DAYS, COP_MAX_READING, COP_READING_SECONDS, COP_SAMPLE_SECONDS,
@@ -13,6 +15,56 @@ from .cop import (
 )
 
 OBSERVATION_BUCKET_SECONDS = 300
+HISTORY_HOUR_SECONDS = 3600
+
+
+@dataclass
+class HourlyValues:
+    total: float = 0.0
+    count: int = 0
+    minimum: float = float('inf')
+    maximum: float = float('-inf')
+
+    def add(self, value: float) -> None:
+        self.total += value
+        self.count += 1
+        self.minimum = min(self.minimum, value)
+        self.maximum = max(self.maximum, value)
+
+    def summary(self, field: str) -> dict:
+        return {
+            field: round(self.total / self.count, 3),
+            f'{field}_min': self.minimum,
+            f'{field}_max': self.maximum,
+        }
+
+
+def _hour_start(time: float) -> int:
+    return int(time // HISTORY_HOUR_SECONDS) * HISTORY_HOUR_SECONDS
+
+
+def _add_hourly_durations(row_for_hour, previous, next_time, cutoff, now, zone):
+    time = previous['time']
+    # Brief gaps can be covered by the preceding observation. Longer gaps
+    # only carry one sample interval, so outages cannot become heating time.
+    end = min(now, next_time if 0 < next_time - time <= 600 else time + OBSERVATION_BUCKET_SECONDS)
+    mode = previous.get('zone_mode' if zone else 'pump_mode',
+                        'heat' if previous.get('activity') == 1 else None)
+    fields = []
+    if mode in ('heat', 'cool'):
+        fields.append(f'{mode}_seconds')
+    if not zone and previous.get('suggested_heat'):
+        fields.append('suggested_seconds')
+    if not fields:
+        return
+    start = max(time, cutoff)
+    while start < end:
+        hour = _hour_start(start)
+        stop = min(end, hour + HISTORY_HOUR_SECONDS)
+        row = row_for_hour(hour)
+        for field in fields:
+            row[field] = row.get(field, 0) + stop - start
+        start = stop
 
 
 def _match_forecast(rows, times, forecast):
@@ -354,6 +406,71 @@ class HistoryDatabase:
                             for hours in (1, 3, 6) for suffix in ('', '_details'))
         rows = self._read_observations(cutoff, forecast_cutoff)
         return [{key: row[key] for key in fields if key in row} for row in rows]
+
+    def read_hourly_chart(self, cutoff: float, now: float) -> dict:
+        """Summarize long history on the server without materializing raw rows."""
+        rows = {}
+        temperatures = defaultdict(HourlyValues)
+        price_intervals = {}
+        outdoor_samples = {}
+        # Include the preceding ten minutes only to establish activity at the left edge.
+        first_bucket = int((cutoff - 600) // OBSERVATION_BUCKET_SECONDS) * OBSERVATION_BUCKET_SECONDS
+        with self._connect() as connection:
+            connection.execute('BEGIN')
+            for table, identity_column in (('observations', 'room_id'), ('zone_observations', 'zone_id')):
+                zone = identity_column == 'zone_id'
+                previous = {}
+                query = (f'SELECT {identity_column},payload FROM {table} WHERE time BETWEEN ? AND ? '
+                         f'ORDER BY time,{identity_column}')
+
+                def row_for_hour(identity, hour):
+                    return rows.setdefault((zone, identity, hour), {identity_column: identity, 'time': hour})
+
+                for identity, payload in connection.execute(query, (first_bucket, int(now))):
+                    observed = json.loads(payload)
+                    time = observed['time']
+                    if time > now:
+                        continue
+
+                    if identity in previous:
+                        _add_hourly_durations(lambda hour: row_for_hour(identity, hour),
+                                              previous[identity], time, cutoff, now, zone)
+                    previous[identity] = observed
+                    if time < cutoff or zone:
+                        continue
+
+                    hour = _hour_start(time)
+                    if (value := observed.get('temperature')) is not None:
+                        temperatures[identity, hour].add(value)
+                    # Shared readings appear in multiple room rows. Count each
+                    # market quarter and each outdoor sample only once.
+                    for key, bucket_size, samples in (
+                        ('price', 900, price_intervals), ('outdoor', OBSERVATION_BUCKET_SECONDS, outdoor_samples),
+                    ):
+                        bucket = int(time // bucket_size) * bucket_size
+                        value = observed.get(key)
+                        if value is not None and (bucket not in samples or time >= samples[bucket][0]):
+                            samples[bucket] = (time, value)
+
+                for identity, observed in previous.items():
+                    _add_hourly_durations(lambda hour: row_for_hour(identity, hour),
+                                          observed, observed['time'] + OBSERVATION_BUCKET_SECONDS, cutoff, now, zone)
+
+        for (identity, hour), values in temperatures.items():
+            row = rows.setdefault((False, identity, hour), {'room_id': identity, 'time': hour})
+            row.update(values.summary('temperature'))
+
+        def shared_hours(samples, field):
+            hours = defaultdict(HourlyValues)
+            for time, value in samples.values():
+                hours[_hour_start(time)].add(value)
+            return [{'time': hour, **values.summary(field)} for hour, values in sorted(hours.items())]
+
+        return {
+            'rows': sorted(rows.values(), key=lambda row: row['time']),
+            'prices': shared_hours(price_intervals, 'price'),
+            'outdoor': shared_hours(outdoor_samples, 'outdoor'),
+        }
 
     @staticmethod
     def trim_plan_chart(rows: list[dict[str, Any]], cutoff: float) -> list[dict[str, Any]]:
