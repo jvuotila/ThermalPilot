@@ -2357,13 +2357,16 @@ console.log('New room and zone headings follow the selected language without tra
   assert.match(history.historyPeriodSelector(),new RegExp(`value="${hours}" selected`));
   const chart=history.priceChart(true);
   assert.equal((chart.match(/data-hourly-price=/g)||[]).length,2);
+  assert.doesNotMatch(chart,/Tunneittain/);
   assert.match(chart,/25\.00 c\/kWh \(10\.00–40\.00 c\/kWh\)/);
   assert.match(chart,/30\.00 c\/kWh \(10\.00–50\.00 c\/kWh\)/);
   assert.match(chart,/data-hourly-activity=/);
   assert.match(chart,/20 min/);
   assert.match(chart,/10 min/);
-  assert.match(history.historyRoomChart('r'),/min–max/);
-  assert.equal((history.historyRoomChart('r').match(/<polyline /g)||[]).length,3);
+  const roomChart=history.historyRoomChart('r');
+  assert.match(roomChart,/min–max/);
+  assert.doesNotMatch(roomChart,/Tunneittain/);
+  assert.equal((roomChart.match(/<polyline /g)||[]).length,3);
  }
  await history.setHistoryPeriod(144);
  assert.equal(calls.at(-1)[1].resolution,undefined);
