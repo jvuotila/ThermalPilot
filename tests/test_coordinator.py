@@ -993,6 +993,46 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(changed.committed_session(room_id, current))
             self.assertNotIn(room_id, changed.suggested_runs)
 
+    async def test_changed_price_policy_discards_session_and_pause_on_save_and_restart(self):
+        self.c.settings['rooms'][0]['allow_price_flex'] = True
+        changes = {
+            'price_entity': 'sensor.replacement_price',
+            'price_unit': '€/MWh',
+            'price_forecast_entity': 'sensor.price_forecast',
+            'price_flex_threshold': 40,
+            'price_flex_reduction': -2.5,
+            'allow_price_flex': False,
+        }
+        for key, value in changes.items():
+            with self.subTest(setting=key):
+                running, room_id, _, end, current = await self.checkpointed_restart()
+                paused_at = end - timedelta(minutes=running.settings['stop_offset_minutes'] - 2)
+                self.assertIsNotNone(running.committed_session(room_id, current))
+                self.assertIsNotNone(running.boost_resume_after(room_id, paused_at))
+
+                settings = deepcopy(running.settings)
+                if key == 'allow_price_flex':
+                    settings['rooms'][0][key] = value
+                else:
+                    settings[key] = value
+                running.update_settings(settings)
+
+                entry = types.SimpleNamespace(entry_id='test', data=running.entry.data, options=settings)
+                restarted = PilotCoordinator(self.hass, entry)
+                restarted.store.saved = deepcopy(running.store.saved)
+                with patch('thermal_pilot.coordinator.dt_util.utcnow', return_value=current):
+                    await restarted.load()
+                for coordinator in (running, restarted):
+                    self.assertIsNone(coordinator.committed_session(room_id, current))
+                    self.assertIsNone(coordinator.boost_resume_after(room_id, paused_at))
+                    self.assertFalse(coordinator.suggested_runs.get(room_id))
+
+    async def test_flex_limits_keep_session_when_room_has_not_enabled_flex(self):
+        running, room_id, _, _, current = await self.checkpointed_restart()
+        settings = {**running.settings, 'price_flex_threshold': 40, 'price_flex_reduction': -2.5}
+        running.update_settings(settings)
+        self.assertIsNotNone(running.committed_session(room_id, current))
+
     async def test_disabling_heating_clears_persisted_session(self):
         restarted, room_id, start, end, current = await self.checkpointed_restart()
         restarted.settings['heating_enabled'] = False

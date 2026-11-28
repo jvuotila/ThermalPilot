@@ -28,7 +28,7 @@ from .fireplaces import active_fireplaces, fireplace_activity
 from .fireplace_surface import WARM_SURFACE_EXCESS, sample_surface, surface_gain_rates, surface_heat_forecast
 from .config import stored_settings, water_distribution, electric_heating, air_room, room_settings, resolved_rooms, zone_rooms, room_electric, price_required, learning_fingerprint, preferred_zone, garage_thermostat, room_heat_source, room_water_distribution, pump_uses_setpoints, pump_temperature_settings, heat_distribution_matches_source, pump_reports_standby_limits
 from .shared_air import room_groups, coordinate_plans
-from .sources import PriceSourceReader, NATIVE_PRICE_SOURCES, PRICE_SOURCE_CHOICES, temperature_celsius, temperature_state_celsius, forecast_temperature, read_weather
+from .sources import PriceSourceReader, PRICE_SOURCE_CHOICES, temperature_celsius, temperature_state_celsius, forecast_temperature, read_weather
 from .model import Slot, garage_cycle_plan, number, stamp, initial_model, learn, learning_progress, response_lag, response_step, price_slots, plan, collection_state, thermostat_state, fallback_season, price_forecast_reserve, heat_retention, solar_signal, solar_facing, solar_enabled, floor_response_from_history
 from .model import water_heating_factor
 
@@ -879,10 +879,22 @@ class PilotCoordinator(DataUpdateCoordinator):
     def session_fingerprint(self, room: dict[str, Any]) -> list:
         """Invalidate a checkpoint when device mapping or heating policy changes."""
         effective = room_settings(room, self.settings)
-        price_policy = ['static', self.settings['static_price']] if self.settings['price_entity'] == 'static' else []
-        if self.settings['price_entity'] in NATIVE_PRICE_SOURCES:
-            price_policy += [self.settings[key] for key in ('price_entity', 'nordpool_entry', 'nordpool_area',
-                                                         'nordpool_vat', 'nordpool_margin', 'tibber_price_entity')]
+        price_source = self.settings['price_entity']
+        if price_source == 'static':
+            price_policy = [price_source, self.settings['static_price']]
+        else:
+            price_policy = [price_source, self.settings['price_forecast_entity']]
+            if price_source == 'nordpool':
+                price_policy.extend(self.settings[key] for key in (
+                    'nordpool_entry', 'nordpool_area', 'nordpool_vat', 'nordpool_margin',
+                ))
+            elif price_source == 'tibber':
+                price_policy.append(self.settings['tibber_price_entity'])
+            else:
+                price_policy.append(self.settings['price_unit'])
+            price_policy.append([
+                effective.get('price_flex_threshold'), effective.get('price_flex_reduction'),
+            ])
         if self.settings['transfer_tariff'] != 'included':
             price_policy += [self.settings[key] for key in (
                 'transfer_tariff', 'transfer_fixed_price', 'transfer_day_start',
