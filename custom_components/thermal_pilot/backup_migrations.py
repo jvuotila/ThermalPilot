@@ -4,6 +4,7 @@ Keep version-1 readers and fixtures when adding a new schema. Register each
 one-version migration; never infer compatibility from the integration version.
 """
 from copy import deepcopy
+from .backup_validation import valid_model
 from .config import SOURCE_FIELDS, ROOM_FIELDS, ZONE_FIELDS, FIREPLACE_FIELDS, stored_settings, validate
 from .model import initial_model
 from .config import resolved_rooms, zone_rooms, learning_fingerprint
@@ -98,11 +99,8 @@ def normalize_learning(raw, settings):
         if not isinstance(state[key], dict):
             raise ValueError('Invalid learning state.')
     for model in state['models'].values():
-        if not isinstance(model, dict):
+        if not valid_model(model):
             raise ValueError('Invalid room model.')
-        for key in ('loss','gain','samples','heated_hours','idle_hours','response'):
-            if key in model and (isinstance(model[key], bool) or not isinstance(model[key], (int, float))):
-                raise ValueError('Invalid model parameter.')
     for room in resolved_rooms(settings)+zone_rooms(settings):
         model = state['models'].get(room['id'])
         if model is None:

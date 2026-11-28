@@ -17,6 +17,9 @@ OBSERVATION_BUCKET_SECONDS = 300
 
 def _match_forecast(rows, times, forecast):
     """Attach the comparison to the nearest observation, keeping the earlier tie."""
+    if forecast.keys() == {'prediction'}:
+        # Older archives have no observed baseline or heating context for comparison.
+        return
     insertion_index = bisect_left(times, forecast['due'])
     candidates = [index for index in (insertion_index - 1, insertion_index)
                   if 0 <= index < len(rows)]
@@ -213,20 +216,26 @@ class HistoryDatabase:
                     'SELECT payload FROM season_accumulators WHERE season=? AND room_id=?',
                     (season, r['room_id'])
                 ).fetchone()
-                stat = json.loads(old[0]) if old else {
-                    'samples': 0,
-                    'temperature_sum': 0.0,
-                    'temperature_squared_sum': 0.0,
-                    'heating_samples': 0,
-                    'idle_samples': 0,
-                    'unknown_activity_samples': 0,
-                    'prediction_error_sum': 0.0,
-                    'prediction_samples': 0,
-                    'first_time': r['time'],
-                    'last_time': r['time'],
-                    'outdoor_min': r['outdoor'],
-                    'outdoor_max': r['outdoor']
-                }
+                stat = json.loads(old[0]) if old else {}
+                if not stat or stat.keys() == {'samples'}:
+                    # Counts alone cannot seed sums or temperature ranges.
+                    legacy_samples = stat.get('samples')
+                    stat = {
+                        'samples': 0,
+                        'temperature_sum': 0.0,
+                        'temperature_squared_sum': 0.0,
+                        'heating_samples': 0,
+                        'idle_samples': 0,
+                        'unknown_activity_samples': 0,
+                        'prediction_error_sum': 0.0,
+                        'prediction_samples': 0,
+                        'first_time': r['time'],
+                        'last_time': r['time'],
+                        'outdoor_min': r['outdoor'],
+                        'outdoor_max': r['outdoor'],
+                    }
+                    if legacy_samples is not None:
+                        stat['legacy_samples'] = legacy_samples
                 stat['samples'] += 1
                 stat['temperature_sum'] += r['temperature']
                 stat['temperature_squared_sum'] += r['temperature'] ** 2

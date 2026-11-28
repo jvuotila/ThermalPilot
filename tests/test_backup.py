@@ -14,7 +14,8 @@ import zipfile
 
 ROOT=Path(__file__).resolve().parents[1]/'custom_components/thermal_pilot'
 pkg=types.ModuleType('thermal_pilot');pkg.__path__=[str(ROOT)];sys.modules.setdefault('thermal_pilot',pkg)
-from thermal_pilot.backup import create_backup, prepare_backup, replace_history, TABLES
+from thermal_pilot.backup import create_backup, prepare_backup, replace_history, strict_json, TABLES
+from thermal_pilot.backup_validation import validate_history_row
 from thermal_pilot.history import HistoryDatabase
 
 
@@ -28,14 +29,18 @@ def state():
 class BackupTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
-        self.original=self.root/'original.sqlite3';HistoryDatabase(self.original).initialize()
+        self.original=self.root/'original.sqlite3'
+        history = HistoryDatabase(self.original)
+        history.initialize()
+        history.append([{'room_id': 'room', 'time': 12300, 'temperature': 20, 'outdoor': 3,
+                         'activity': 1}], 0, '2026-2027')
+        history.append_zones([{'zone_id': 'zone', 'room_id': 'zone:zone', 'time': 12300,
+                               'zone_mode': 'cool'}], 0)
+        history.compact_season('2025-2026', state()['models'], {}, 0)
         with sqlite3.connect(self.original) as db:
-            db.execute('INSERT INTO observations VALUES (?,?,?)',('room',12300,'{"temperature":20,"activity":1}'))
-            db.execute('INSERT INTO zone_observations VALUES (?,?,?)',('zone',12300,'{"zone_mode":"cool"}'))
-            db.execute('INSERT INTO forecasts VALUES (?,?,?,?,?)',('room',12000,3,22800,'{"prediction":20.2}'))
-            db.execute('INSERT INTO season_accumulators VALUES (?,?,?)',('2026-2027','room','{"samples":23000}'))
-            db.execute('INSERT INTO season_summaries VALUES (?,?,?)',('2025-2026','room','{"season":"2025-2026"}'))
-            db.execute('INSERT INTO metadata VALUES (?,?)',('collection_started_at','12300'))
+            forecast = {'issued': 12000, 'due': 22800, 'horizon': 3, 'temperature': 20.2,
+                        'initial_temperature': 20, 'demand': []}
+            db.execute('INSERT INTO forecasts VALUES (?,?,?,?,?)', ('room', 10800, 3, 22800, json.dumps(forecast)))
         from thermal_pilot.const import DEFAULTS, ROOM_DEFAULTS
         self.settings={**DEFAULTS,'price_entity':'sensor.price','outdoor_entity':'sensor.out','rooms':[{**ROOM_DEFAULTS,'id':'11111111-1111-4111-8111-111111111111','name':'Study','thermostat':'climate.room','temperature_entity':'sensor.room'}]}
         issued = datetime(2026, 11, 12, 9, tzinfo=timezone.utc).timestamp()
@@ -58,9 +63,17 @@ class BackupTests(unittest.TestCase):
         with sqlite3.connect(self.original) as original,sqlite3.connect(restored) as target:
             for table in TABLES:self.assertEqual(original.execute(f'SELECT * FROM {table}').fetchall(),target.execute(f'SELECT * FROM {table}').fetchall())
         replace_history(restored,self.original)
+        history = HistoryDatabase(restored)
+        history.append([{'room_id': 'room', 'time': 22800, 'temperature': 20.5, 'outdoor': 3,
+                         'activity': 1}], 0, '2026-2027')
+        comparison = history.forecast_accuracy(0)['room']['3']
+        self.assertEqual(comparison['count'], 1)
+        self.assertAlmostEqual(comparison['mae'], 0.3)
     def test_export_includes_committed_wal_rows(self):
         connection=sqlite3.connect(self.original);connection.execute('PRAGMA journal_mode=WAL')
-        connection.execute('INSERT INTO observations VALUES (?,?,?)',('room',12600,'{"temperature":21}'));connection.commit()
+        observation = {'room_id': 'room', 'time': 12600, 'temperature': 21}
+        connection.execute('INSERT INTO observations VALUES (?,?,?)', ('room', 12600, json.dumps(observation)))
+        connection.commit()
         content=create_backup(self.settings,state(),str(self.original));target=self.root/'wal.sqlite3';prepare_backup(content,target)
         with sqlite3.connect(target) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM observations').fetchone()[0],2)
         connection.close()
@@ -83,6 +96,32 @@ class BackupTests(unittest.TestCase):
     def test_failed_validation_does_not_change_original(self):
         with self.assertRaises(ValueError):prepare_backup(b'bad',self.root/'unused.sqlite3')
         with sqlite3.connect(self.original) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM observations').fetchone()[0],1)
+
+    def test_json_rejects_non_finite_numbers_inside_records(self):
+        for value in ('NaN', 'Infinity', '-Infinity', '1e309', '-1e309'):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, 'Non-finite'):
+                strict_json('{"values":[' + value + ']}')
+        self.assertEqual(strict_json('{"values":[1e3,0,null]}'), {'values': [1000, 0, None]})
+
+    def test_history_validation_requires_fields_that_readers_use(self):
+        rows = (
+            ('observations', ('room', 12300, '{"room_id":"room","temperature":20}')),
+            ('zone_observations', ('zone', 12300, '{"room_id":"zone:other","zone_id":"zone","time":12300}')),
+            ('forecasts', ('room', 10800, 3, 22800,
+                           '{"issued":12000,"due":22800,"horizon":3,"temperature":21,"initial_temperature":20}')),
+            ('season_accumulators', ('2026-2027', 'room', '{"samples":3,"temperature_sum":60}')),
+            ('metadata', ('weather_forecast_hours', '[{"time":12300}]')),
+        )
+        for table, row in rows:
+            with self.subTest(table=table), self.assertRaisesRegex(ValueError, table):
+                validate_history_row(table, row, 1)
+
+    def test_restore_checks_fields_used_by_learning(self):
+        from thermal_pilot.backup_migrations import normalize_learning
+        for invalid in ({'base_gain': 'unknown'}, {'loss': float('inf')}, {'air_lag_learning': []},
+                        {'learning_rates': [{'time': 1, 'heat': 0}]}):
+            with self.subTest(fields=tuple(invalid)), self.assertRaisesRegex(ValueError, 'Invalid room model'):
+                normalize_learning({'models': {'room': invalid}}, self.settings)
 
 
 class RestoreTests(unittest.IsolatedAsyncioTestCase):
@@ -144,6 +183,17 @@ class RestoreTests(unittest.IsolatedAsyncioTestCase):
         with sqlite3.connect(self.c.history_db.path) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM observations').fetchone()[0],2)
             self.assertEqual(db.execute('SELECT zone_id FROM zone_observations').fetchone()[0],fixture['zone_id'])
+            season, room_id, payload = db.execute('SELECT * FROM season_accumulators').fetchone()
+        self.assertEqual(len(self.c.history_db.read_chart(0)), 3)
+        self.assertEqual(len(self.c.history_db.read_chart(0, 0)), 3)
+        self.assertEqual(self.c.history_db.forecast_accuracy(0), {})
+        when = max(row['time'] for row in self.c.history_db.read(0)) + 300
+        self.c.history_db.append([{'room_id': room_id, 'time': when, 'temperature': 20,
+                                   'outdoor': 3, 'activity': 1}], 0, season)
+        with sqlite3.connect(self.c.history_db.path) as db:
+            statistics = json.loads(db.execute('SELECT payload FROM season_accumulators').fetchone()[0])
+        self.assertEqual(statistics['samples'], 1)
+        self.assertEqual(statistics['legacy_samples'], json.loads(payload)['samples'])
 
 
 class BackupEndpointTests(unittest.IsolatedAsyncioTestCase):

@@ -12,6 +12,7 @@ import zipfile
 
 from .const import VERSION
 from .history import HistoryDatabase
+from .backup_validation import strict_json, validate_history_row
 
 FORMAT = 'thermal_pilot_backup'
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
@@ -22,12 +23,6 @@ from .backup_migrations import (
 )
 TABLES = HISTORY_SCHEMAS[1]  # Compatibility alias for version-1 archives/tests.
 
-
-
-def strict_json(raw):
-    def reject(value):
-        raise ValueError('Non-finite numbers are not allowed.')
-    return json.loads(raw, parse_constant=reject)
 
 
 def create_backup(settings, state, history_path):
@@ -102,10 +97,8 @@ def prepare_backup(content, target_path):
                         target.execute(f'DELETE FROM {name}')
                         cursor = source.execute(f"SELECT {','.join(columns)} FROM {name}")
                         while (rows := cursor.fetchmany(1000)):
-                            if 'payload' in columns:
-                                for row in rows:
-                                    if not isinstance(strict_json(row[-1]), dict):
-                                        raise ValueError('Invalid history record.')
+                            for row in rows:
+                                validate_history_row(name, row, source_version)
                             target.executemany(f'INSERT INTO {name} VALUES ({",".join("?" for _ in columns)})',rows)
                     migrate_history(target,source_version)
             finally:
@@ -117,6 +110,7 @@ def prepare_backup(content, target_path):
         zipfile.BadZipFile,
         KeyError,
         TypeError,
+        RecursionError,
         UnicodeError,
         sqlite3.Error,
         json.JSONDecodeError
