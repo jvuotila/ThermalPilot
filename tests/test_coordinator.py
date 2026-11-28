@@ -24,6 +24,9 @@ class Store:
     async def async_save(self,data):self.saved=deepcopy(data)
     def async_delay_save(self,callback,delay):self.saved=deepcopy(callback())
 storage.Store=Store;sys.modules[storage.__name__]=storage
+registry=types.ModuleType('homeassistant.helpers.entity_registry')
+registry.async_get=lambda hass: types.SimpleNamespace(async_get=hass.registered_entities.get)
+sys.modules[registry.__name__]=registry
 event=types.ModuleType('homeassistant.helpers.event')
 event.async_track_point_in_utc_time=lambda hass,action,point:lambda:None
 event.async_track_state_change_event=lambda hass,entities,action:lambda:None
@@ -38,6 +41,8 @@ class State:
     def __init__(self,state='20',attributes=None):self.state=state;self.attributes=attributes or {}
 class Hass:
     def __init__(self,path):
+        self.is_running = True
+        self.registered_entities = {}
         self.states={'sensor.out':State('-10'),'sensor.price':State('10',{'today':[10]*96}),
             'sensor.water':State('32'),'sensor.room':State('20'),'climate.room':State('heat',{'temperature':20,'hvac_action':'idle','min_temp':5,'max_temp':35}),
             'input_boolean.heating':State('on')}
@@ -46,6 +51,55 @@ class Hass:
     async def async_add_executor_job(self,fn,*args):return fn(*args)
 
 class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_retired_thermostats_do_not_report_the_current_room_unavailable(self):
+        self.c.settings.update(simulation_enabled=False, live_control_confirmed=True)
+        room = self.c.settings['rooms'][0]
+        retired = ('climate.legacy', 'climate.older_legacy')
+        self.c.managed_rooms.update({entity: {**room, 'thermostat': entity} for entity in retired})
+
+        data = await self.c._async_update_data()
+        self.assertFalse(any('thermostat unavailable' in warning for warning in data['warnings']))
+        self.assertIn(room['id'], data['control']['targets'])
+        self.assertEqual(set(self.c.store.saved['managed_rooms']), {room['thermostat']})
+        commanded = {call.args[2]['entity_id'] for call in self.hass.services.async_call.await_args_list}
+        self.assertEqual(commanded, {room['thermostat']})
+
+        self.hass.states[room['thermostat']].state = 'unavailable'
+        data = await self.c._async_update_data()
+        self.assertIn(f"Thermostat control: {room['name']}: thermostat unavailable; target will be retried.",
+                      data['warnings'])
+
+    async def test_registered_retired_thermostat_is_released_when_it_returns(self):
+        room = self.c.settings['rooms'][0]
+        retired = 'climate.retired'
+        self.c.managed_rooms[retired] = {**room, 'thermostat': retired}
+        self.hass.registered_entities[retired] = object()
+
+        self.assertEqual(await self.c.release_managed_rooms(now), [])
+        self.hass.states[retired] = State('unavailable')
+        self.assertEqual(await self.c.release_managed_rooms(now), [])
+        self.assertIn(retired, self.c.managed_rooms)
+        self.hass.services.async_call.assert_not_awaited()
+
+        self.hass.states[retired] = State('heat', {'temperature': room['baseline'] + 1})
+        self.assertEqual(await self.c.release_managed_rooms(now), [])
+        self.hass.services.async_call.assert_awaited_once_with(
+            'climate', 'set_temperature', {'entity_id': retired, 'temperature': room['baseline']}, blocking=True,
+        )
+        self.assertNotIn(retired, self.c.store.saved['managed_rooms'])
+
+    async def test_unregistered_retired_thermostat_is_kept_during_startup(self):
+        room = self.c.settings['rooms'][0]
+        retired = 'climate.retired_template'
+        self.c.managed_rooms[retired] = {**room, 'thermostat': retired}
+        self.hass.is_running = False
+        self.assertEqual(await self.c.release_managed_rooms(now), [])
+        self.assertIn(retired, self.c.managed_rooms)
+
+        self.hass.is_running = True
+        self.assertEqual(await self.c.release_managed_rooms(now), [])
+        self.assertNotIn(retired, self.c.store.saved['managed_rooms'])
+
     async def test_concurrent_plan_reads_keep_exact_cutoffs_and_survive_client_cancellation(self):
         started, release = asyncio.Event(), asyncio.Event()
         cutoff = now - timedelta(hours=48)

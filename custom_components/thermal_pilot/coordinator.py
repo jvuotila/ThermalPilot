@@ -8,6 +8,7 @@ import asyncio
 from statistics import median
 from zoneinfo import ZoneInfo
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import async_track_point_in_utc_time, async_track_state_change_event
@@ -1794,8 +1795,27 @@ class PilotCoordinator(DataUpdateCoordinator):
         """Restore normal comfort targets on relinquishing thermostat ownership."""
         snapshot = deepcopy(self.settings)
         configured = {r['thermostat']: r for r in resolved_rooms(snapshot) + [r for r in zone_rooms(snapshot) if r['heat_control'] != 'zone_member'] if r.get('zone_control_enabled', True)}
-        released = [{**old,'id':entity} for entity,old in self.managed_rooms.items()
-                    if force or not self.live_enabled() or entity not in configured or not room_electric(configured[entity], snapshot)]
+        live = self.live_enabled()
+        released = []
+        removed = False
+        for entity, old in list(self.managed_rooms.items()):
+            room = configured.get(entity)
+            if not force and live and room is not None and room_electric(room, snapshot):
+                continue
+            if room is None:
+                state = self.hass.states.get(entity)
+                if state is None:
+                    # Retired, unregistered entities can disappear before we can
+                    # restore their targets. During startup even valid states may be absent.
+                    if self.hass.is_running and er.async_get(self.hass).async_get(entity) is None:
+                        del self.managed_rooms[entity]
+                        removed = True
+                    continue
+                if state.state in ('unknown', 'unavailable'):
+                    # Restore a retired device if it returns. Its availability
+                    # does not describe the room's current controller.
+                    continue
+            released.append({**old, 'id': entity})
         air_released = [room for room in released if air_room(room, snapshot) or garage_thermostat(room)]
         released = [room for room in released if room not in air_released]
         targets = {old['id']: self.fallback_target(configured.get(old['thermostat'], old)) for old in released}
@@ -1805,7 +1825,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         for room in released+air_released:
             if (self.air_control.results.get(room['id'], {}).get('confirmed', False) if room in air_released else room['id'] in self.control.results):
                 self.managed_rooms.pop(room['thermostat'],None)
-        if save and (released or air_released):
+        if save and (removed or released or air_released):
             await self.store.async_save(self.storage_data())
         return errors
 
