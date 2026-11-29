@@ -1701,6 +1701,22 @@ class PilotCoordinator(DataUpdateCoordinator):
     def fallback_target(self, room):
         return self.settings['summer_setpoint'] if self.fallback_state.get('summer') else room['baseline']
 
+    def manual_control_block_reason(self, room, state):
+        """Explain why this controller cannot accept a new manual session."""
+        if state is None or state.state in ('unknown', 'unavailable'):
+            return 'The thermostat is unavailable. Try again when it is back online.'
+        if self.settings['simulation_enabled']:
+            return 'Simulation is active. ThermalPilot does not control heating.'
+        if not self.settings['heating_enabled']:
+            return 'ThermalPilot is passive. Planning, collection and learning are stopped.'
+        if not self.settings.get('live_control_confirmed', False):
+            return 'Live control awaits confirmation. Enable simulation, save, then disable it and confirm to activate thermostat control.'
+        if not self.live_enabled() or not room.get('zone_control_enabled', True):
+            return 'Unable to change the manual session. Check the connection and current control settings.'
+        if self._plan_settings != self.settings:
+            return 'The heating plan is updating. Try again once the new plan is ready.'
+        return None
+
     def manual_controls(self):
         """Describe controllable devices without exposing commands to read-only cards."""
         controls = {}
@@ -1760,6 +1776,7 @@ class PilotCoordinator(DataUpdateCoordinator):
                 session = {**session, 'target': room['garage_maximum'] if garage_thermostat(room) else min(self.settings['maximum'], room['baseline'] + self.settings['boost'])}
             # Flat bounds remain a compatibility envelope for an older frontend;
             # current clients choose the requested mode's individual bounds.
+            blocked_reason = self.manual_control_block_reason(room, state)
             controls[room['id']] = {
                 'name': room['name'], 'entity': room['thermostat'], 'modes': modes,
                 'target_required': target_required,
@@ -1772,10 +1789,8 @@ class PilotCoordinator(DataUpdateCoordinator):
                 'schedule': deepcopy(self.manual_schedules.get(room['id'])),
                 'can_optimize_schedule': self.manual_schedule_prices_available(),
                 'minimum_run_minutes': self.settings['minimum_run_minutes'],
-                'enabled': bool(self.live_enabled() and self.settings['heating_enabled']
-                                and room.get('zone_control_enabled', True)
-                                and self._plan_settings == self.settings
-                                and state.state not in ('unknown', 'unavailable')),
+                'enabled': blocked_reason is None,
+                'blocked_reason': blocked_reason,
             }
         return controls
 
@@ -1790,7 +1805,13 @@ class PilotCoordinator(DataUpdateCoordinator):
         """
         control = self.manual_controls().get(room_id)
         if control is None and not (mode in ('stop', 'cancel_schedule') and room_id in self.manual_schedules):
-            raise ValueError('Manual control is unavailable for this room.')
+            room = self.configured_controllers().get(room_id)
+            if room is not None:
+                state = self.hass.states.get(room['thermostat'])
+                reason = self.manual_control_block_reason(room, state)
+                if reason:
+                    raise ValueError(reason)
+            raise ValueError('Unable to change the manual session. Check the connection and current control settings.')
         sessions = deepcopy(self.manual_sessions)
         schedules = deepcopy(self.manual_schedules)
         if mode in ('stop', 'cancel_schedule'):
@@ -1801,7 +1822,7 @@ class PilotCoordinator(DataUpdateCoordinator):
                 sessions[room_id]['ends'] = now.timestamp()
         else:
             if not control['enabled']:
-                raise ValueError('Enable confirmed live control before starting a session.')
+                raise ValueError(control['blocked_reason'])
             if mode == 'schedule_heat':
                 room = self.configured_controllers()[room_id]
                 target_time = stamp(deadline)

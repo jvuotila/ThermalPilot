@@ -112,6 +112,14 @@ vm.runInContext(readFrontendSource(path.join(__dirname,'../custom_components/the
  dialog.fields['[name=timing]'].handlers.change();
  dialog.fields['[name=optimize]'].checked=true;
  const minute=dialog.fields['[name=deadline-minute]'].value;
+ const saveSchedule=panel._hass.callWS;
+ panel._hass.callWS=async()=>{throw {
+  code:'invalid_manual_session',message:'The thermostat is unavailable. Try again when it is back online.'
+ };};
+ await dialog.fields['.start'].handlers.click();
+ assert.equal(dialog.open,true);
+ assert.match(dialog.fields['[role=alert]'].textContent,/Termostaatti ei ole nyt saatavilla/);
+ panel._hass.callWS=saveSchedule;
  dialog.fields['[name=deadline-minute]'].value='17';
  await dialog.fields['.start'].handlers.click();
  assert.equal(dialog.open,true);

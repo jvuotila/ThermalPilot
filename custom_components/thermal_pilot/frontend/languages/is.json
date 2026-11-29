@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Verð frá nú og útihiti",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Innbyggð saga ekki tiltæk. Opna alla sögu hér að neðan.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Algjört lágmark, ekki hvíldarmark. Herbergismark er þægindi; mörk varin á dýrum tímum.",
+    "The thermostat is unavailable. Try again when it is back online.": "Hitastillirinn er ekki tiltækur. Reyndu aftur þegar hann tengist á ný.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Verið er að uppfæra hitunaráætlunina. Reyndu aftur þegar ný áætlun er tilbúin.",
     "Enable confirmed live control before starting a session.": "Virkjaðu staðfesta tækjastýringu áður en þú byrjar lotu.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Virkja raunstýringu? Slökkva fyrst á annarri tengdri sjálfvirkni ef hún er til. Mörk gilda í námi; vantar nauðsynleg gögn gefur árstíðavarahita.",
     "Enable simulation": "Virkja hermun",

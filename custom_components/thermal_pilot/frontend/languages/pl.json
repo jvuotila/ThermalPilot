@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Ceny od teraz i temperatura zewnętrzna",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Historia osadzona niedostępna. Otwórz pełną historię poniżej.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Absolutna dolna granica, nie nastawa spoczynkowa. Cel pokoju to komfort; granica chroniona nawet w drogich godzinach.",
+    "The thermostat is unavailable. Try again when it is back online.": "Termostat jest niedostępny. Spróbuj ponownie, gdy odzyska połączenie.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Plan ogrzewania jest aktualizowany. Spróbuj ponownie, gdy nowy plan będzie gotowy.",
     "Enable confirmed live control before starting a session.": "Przed rozpoczęciem sesji włącz potwierdzone sterowanie urządzeniami.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Włączyć rzeczywiste sterowanie? Wyłącz inną automatykę sterującą, jeśli istnieje. Nastawy obowiązują podczas uczenia; brak kluczowych danych uruchamia sezonową temperaturę awaryjną.",
     "Enable simulation": "Włącz symulację",

@@ -78,6 +78,33 @@ class ManualSessionTests(unittest.IsolatedAsyncioTestCase):
                 room, 'schedule_heat', 120, target, now, deadline=end.isoformat(), optimize=optimize,
             )
 
+    async def test_thermostat_startup_blocks_manual_commands_with_the_device_reason(self):
+        thermostat = self.hass.states['climate.garage']
+        thermostat.state = 'unavailable'
+        controls = self.coordinator.manual_controls()
+        self.assertFalse(controls['garage']['enabled'])
+        reason = 'The thermostat is unavailable. Try again when it is back online.'
+        self.assertEqual(controls['garage']['blocked_reason'], reason)
+        with self.assertRaisesRegex(ValueError, 'thermostat is unavailable'):
+            await self.start()
+        del self.hass.states['climate.garage']
+        with self.assertRaisesRegex(ValueError, 'thermostat is unavailable'):
+            await self.schedule()
+        self.assertFalse(self.coordinator.manual_sessions)
+        self.assertFalse(self.coordinator.manual_schedules)
+        self.hass.states['climate.garage'] = thermostat
+        thermostat.state = 'fan_only'
+        self.assertIsNotNone((await self.schedule())['garage']['schedule'])
+
+    async def test_manual_control_distinguishes_simulation_from_plan_update(self):
+        self.coordinator.settings['simulation_enabled'] = True
+        with self.assertRaisesRegex(ValueError, 'Simulation is active'):
+            await self.schedule()
+        self.coordinator.settings['simulation_enabled'] = False
+        self.coordinator._plan_settings = None
+        with self.assertRaisesRegex(ValueError, 'heating plan is updating'):
+            await self.schedule()
+
     async def test_schedule_replaces_existing_session_and_can_be_cancelled(self):
         await self.start()
         controls = await self.schedule(end=now + timedelta(days=4))

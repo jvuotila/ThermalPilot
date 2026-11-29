@@ -300,6 +300,8 @@
     "Electricity tariff optimization": "Electricity tariff optimization",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Embedded history is unavailable. Open the full Home Assistant history below.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.",
+    "The thermostat is unavailable. Try again when it is back online.": "The thermostat is unavailable. Try again when it is back online.",
+    "The heating plan is updating. Try again once the new plan is ready.": "The heating plan is updating. Try again once the new plan is ready.",
     "Enable confirmed live control before starting a session.": "Enable confirmed live control before starting a session.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.",
     "Enable simulation": "Enable simulation",

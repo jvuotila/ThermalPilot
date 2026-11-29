@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Strømpriser fra nå og utetemperatur",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Innebygd historikk mangler. Åpne hele historikken nedenfor.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Absolutt nedre temperaturgrense, ikke hvilemål. Rommålet er komfortmålet; grensen beskyttes også i dyre timer.",
+    "The thermostat is unavailable. Try again when it is back online.": "Termostaten er utilgjengelig. Prøv igjen når den er tilkoblet.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Oppvarmingsplanen oppdateres. Prøv igjen når den nye planen er klar.",
     "Enable confirmed live control before starting a session.": "Aktiver bekreftet enhetsstyring før du starter en økt.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Aktiver reell styring? Slå først av eventuell annen styrende automasjon. Mål brukes også under læring; manglende nødvendige data gir sesongreserve.",
     "Enable simulation": "Aktiver simulering",

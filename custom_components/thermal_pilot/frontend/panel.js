@@ -1224,6 +1224,8 @@ class ThermalPilotPanel extends HTMLElement {
     dialog.className='thermal-pilot-manual-dialog';dialog.setAttribute('aria-labelledby','manual-title');dialog.setAttribute('lang',this.settings.language||'en');
     const session=control.session&&control.session.ends*1000>Date.now()?control.session:null;
     const canStart=control.enabled&&this.settings.heating_enabled!==false;
+    const genericError='Unable to change the manual session. Check the connection and current control settings.';
+    const manualError=error=>this.t(error?.code==='invalid_manual_session'&&error.message?error.message:genericError);
     const currentStatus=this.manualControlStatus(id);
     const same=session?.mode===mode;
     const limits=control.limits?.[mode]||control;
@@ -1268,7 +1270,7 @@ class ThermalPilotPanel extends HTMLElement {
       .thermal-pilot-manual-dialog footer .cancel-schedule{color:var(--error-color,#b23b34);margin-inline-end:auto}
     </style><form method="dialog" novalidate><header><h2 id="manual-title">${escapeHTML(label)}</h2><button class="close" value="cancel" formnovalidate aria-label="${escapeHTML(this.t('Close'))}">×</button></header><p class="room" data-user-text>${escapeHTML(control.name)}</p><p class="status" data-current-activity>${escapeHTML(currentStatus.text)}</p><p class="status" data-current-session data-user-text ${session?'':'hidden'}>${escapeHTML(status)}</p>${mode==='heat'?`<label class="schedule-toggle"><span>${this.t('Schedule')}</span><input type="checkbox" name="timing" role="switch" aria-controls="manual-deadline manual-price-options"><span class="switch-track" aria-hidden="true"></span></label>`:''}<div class="fields" style="${needsTarget?'':'grid-template-columns:1fr'}"><label data-duration-field>${escapeHTML(this.t('Duration'))}<span class="manual-select"><select name="minutes">${[30,60,120,240,480,1440].map(minutes=>`<option value="${minutes}" ${minutes===120?'selected':''}>${escapeHTML(new Intl.NumberFormat(this.settings.language||'en',{style:'unit',unit:minutes<60?'minute':'hour',unitDisplay:'long'}).format(minutes<60?minutes:minutes/60))}</option>`).join('')}</select>${selectArrow}</span></label>${mode==='heat'?`<fieldset class="deadline-field" id="manual-deadline" hidden><legend>${this.t('Target date and time')}</legend><div class="deadline-inputs"><input name="deadline" type="date" aria-label="${this.t('Date')}"><span class="manual-select"><select name="deadline-hour" aria-label="${this.t('Hour')}">${Array.from({length:24},(_,hour)=>String(hour).padStart(2,'0')).map(hour=>`<option value="${hour}">${hour}</option>`).join('')}</select>${selectArrow}</span><span aria-hidden="true">:</span><span class="manual-select"><select name="deadline-minute" aria-label="${this.t('Minutes')}">${['00','15','30','45'].map(minute=>`<option value="${minute}">${minute}</option>`).join('')}</select>${selectArrow}</span></div></fieldset>`:''}${needsTarget||mode==='heat'?`<label data-target-field ${needsTarget?'':'hidden'}>${escapeHTML(this.t('Target temperature (°C)'))}<input name="target" type="number" min="${limits.minimum}" max="${limits.maximum}" step="${limits.step}" value="${target}" required></label>`:''}</div>${mode==='heat'?`<div data-deadline-options id="manual-price-options" hidden><div class="price-row"><label><input type="checkbox" name="optimize" ${control.can_optimize_schedule?'':'disabled'}>${this.t('Optimize for electricity prices')}</label><span class="price-help setting-help"><button class="setting-info" type="button" aria-label="${this.t('About price optimization')}" aria-describedby="preview-price-help">${tooltipInfoIcon}</button><span class="setting-tooltip" id="preview-price-help" role="tooltip">${escapeHTML(control.can_optimize_schedule
         ?this.t('ThermalPilot favors cheaper heating periods. Each period must meet the Minimum flexible heating run setting ({minutes} min).').replace('{minutes}',minimumRun)
-        :this.t('Select a variable electricity price source for optimization.'))}</span></span></div></div>`:''}<p class="note" data-timing-note>${escapeHTML(this.t('Automatic control resumes when the session ends.'))}</p>${!control.enabled?`<p class="note">${escapeHTML(this.t('Enable confirmed live control before starting a session.'))}</p>`:''}<p role="alert" hidden></p><p class="status" role="status" data-preview-result hidden></p><footer>${mode==='heat'?`<button type="button" class="cancel-schedule" hidden>${this.t('Cancel schedule')}</button>`:''}<button type="button" class="stop" ${session?'':'hidden'}>${escapeHTML(this.t('Stop session'))}</button><button value="cancel" data-dismiss formnovalidate>${escapeHTML(this.t('Cancel'))}</button><button type="button" class="start" ${!canStart?'disabled':''}>${escapeHTML(this.t(same?'Update session':mode==='heat'?'Start heating':'Start cooling'))}</button></footer></form>`;
+        :this.t('Select a variable electricity price source for optimization.'))}</span></span></div></div>`:''}<p class="note" data-timing-note>${escapeHTML(this.t('Automatic control resumes when the session ends.'))}</p>${!canStart?`<p class="note">${escapeHTML(this.t(control.blocked_reason||genericError))}</p>`:''}<p role="alert" hidden></p><p class="status" role="status" data-preview-result hidden></p><footer>${mode==='heat'?`<button type="button" class="cancel-schedule" hidden>${this.t('Cancel schedule')}</button>`:''}<button type="button" class="stop" ${session?'':'hidden'}>${escapeHTML(this.t('Stop session'))}</button><button value="cancel" data-dismiss formnovalidate>${escapeHTML(this.t('Cancel'))}</button><button type="button" class="start" ${!canStart?'disabled':''}>${escapeHTML(this.t(same?'Update session':mode==='heat'?'Start heating':'Start cooling'))}</button></footer></form>`;
     const timing=dialog.querySelector('[name=timing]');
     const deadline=dialog.querySelector('[name=deadline]');
     const deadlineHour=dialog.querySelector('[name=deadline-hour]');
@@ -1335,8 +1337,7 @@ class ThermalPilotPanel extends HTMLElement {
         this.render();
         (canStart?action:dismiss).focus();
       }catch(error){
-        alert.textContent=error?.code==='invalid_manual_session'&&error.message
-          ?this.t(error.message):this.t('Unable to change the manual session. Check the connection and current control settings.');
+        alert.textContent=manualError(error);
         alert.hidden=false;
       }finally{
         savingSchedule=false;
@@ -1419,7 +1420,7 @@ class ThermalPilotPanel extends HTMLElement {
         if(this.info!==info&&this.info)this.info.manual_controls=result.manual_controls;
         dialog.close();await this.load();
       }catch(error){
-        const alert=dialog.querySelector('[role=alert]');alert.hidden=false;alert.textContent=this.t('Unable to change the manual session. Check the connection and current control settings.');
+        const alert=dialog.querySelector('[role=alert]');alert.hidden=false;alert.textContent=manualError(error);
         dialog.querySelectorAll('button').forEach(button=>{button.disabled=false;});
         if(!canStart)dialog.querySelector('.start').disabled=true;
       }

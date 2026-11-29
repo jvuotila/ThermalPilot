@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Mostantól árak és külső hőmérséklet",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Beágyazott előzmény nem elérhető. Teljes előzmény alább.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Abszolút alsó határ, nem nyugalmi cél. Szobacél komfort; határ drága órákban is védett.",
+    "The thermostat is unavailable. Try again when it is back online.": "A termosztát nem érhető el. Próbálkozzon újra, amikor ismét csatlakozott.",
+    "The heating plan is updating. Try again once the new plan is ready.": "A fűtési terv frissül. Próbálkozzon újra, amikor elkészült az új terv.",
     "Enable confirmed live control before starting a session.": "Munkamenet indítása előtt engedélyezze a jóváhagyott eszközvezérlést.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Valós vezérlés bekapcsolása? Más érintett automatizálást kapcsoljon ki, ha van. Célok tanuláskor is érvényesek; alapadat hiánya szezonális tartalékot eredményez.",
     "Enable simulation": "Szimuláció engedélyezése",

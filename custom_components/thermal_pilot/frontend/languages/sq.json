@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Çmime nga tani dhe temperatura e jashtme",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Historiku i integruar nuk është në dispozicion. Hapni të plotin më poshtë.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Kufi minimal absolut, jo synim pushimi. Synimi dhomës është rehati; kufiri mbrohet në orët e shtrenjta.",
+    "The thermostat is unavailable. Try again when it is back online.": "Termostati nuk është i disponueshëm. Provojeni sërish kur të rilidhet.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Plani i ngrohjes po përditësohet. Provojeni sërish kur plani i ri të jetë gati.",
     "Enable confirmed live control before starting a session.": "Aktivizoni kontrollin e konfirmuar të pajisjeve përpara se të nisni një seancë.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Aktivizo kontroll real? Fik automatizimin tjetër të lidhur nëse ekziston. Synimet zbatohen gjatë mësimit; mungesa e të dhënave thelbësore aktivizon rezervën sezonale.",
     "Enable simulation": "Aktivizo simulimin",

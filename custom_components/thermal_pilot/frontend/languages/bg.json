@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Цени от сега и външна температура",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Вградената история е недостъпна. Отворете пълната по-долу.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Абсолютна долна граница, не цел за покой. Стайната цел е комфорт; границата се пази и в скъпи часове.",
+    "The thermostat is unavailable. Try again when it is back online.": "Термостатът не е достъпен. Опитайте отново, когато се свърже.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Планът за отопление се обновява. Опитайте отново, когато е готов.",
     "Enable confirmed live control before starting a session.": "Активирайте потвърденото управление на устройствата, преди да стартирате сесия.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Включване на реално управление? Спрете друга свързана автоматизация, ако има. Целите важат при обучение; липсващи основни данни водят до сезонна резерва.",
     "Enable simulation": "Включване на симулацията",

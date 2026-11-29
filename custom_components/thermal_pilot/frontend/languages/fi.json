@@ -237,6 +237,8 @@
     "Electricity prices from now and outdoor temperature and heating water temperature are available. Weather forecast details are reported separately below.": "Sähkön hinnat nykyhetkestä eteenpäin, ulkolämpötila ja lämmitysveden lämpötila ovat käytettävissä. Sääennusteen tiedot näytetään erikseen alempana.",
     "Electricity prices from now and outdoor temperature are available. Weather forecast details are reported separately below.": "Sähkön hinnat nykyhetkestä eteenpäin ja ulkolämpötila ovat käytettävissä. Sääennusteen tiedot näytetään erikseen alempana.",
     "Electricity tariff optimization": "Sähkön hinnan optimointi",
+    "The thermostat is unavailable. Try again when it is back online.": "Termostaatti ei ole nyt saatavilla. Yritä uudelleen, kun yhteys termostaattiin on palautunut.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Lämmityssuunnitelma päivittyy. Yritä uudelleen, kun uusi suunnitelma on valmis.",
     "Enable confirmed live control before starting a session.": "Ota vahvistettu laiteohjaus käyttöön ennen jakson aloittamista.",
     "Enables planning, data collection and learning. Turning it off pauses these functions and keeps learned data. Simulation is separate: on calculates suggestions without applying scheduled targets; off allows live control after confirmation.": "Ottaa suunnittelun, tietojen keruun ja oppimisen käyttöön. Pois käytöstä keskeyttää nämä toiminnot mutta säilyttää opitut tiedot. Simulointi on erillinen valinta: käytössä laskee ehdotuksia muuttamatta suunniteltuja tavoitelämpötiloja; pois käytöstä sallii todellisen ohjauksen vahvistuksen jälkeen.",
     "Ends at": "Päättyy",

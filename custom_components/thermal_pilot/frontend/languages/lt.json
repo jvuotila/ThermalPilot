@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Kainos nuo dabar ir lauko temperatūra",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Įterpta istorija neprieinama. Atverkite visą istoriją žemiau.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Absoliuti apatinė riba, ne ramybės nuostata. Kambario tikslas yra komfortas; riba saugoma ir brangiomis valandomis.",
+    "The thermostat is unavailable. Try again when it is back online.": "Termostatas nepasiekiamas. Bandykite dar kartą, kai jis vėl prisijungs.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Šildymo planas atnaujinamas. Bandykite dar kartą, kai naujas planas bus parengtas.",
     "Enable confirmed live control before starting a session.": "Prieš pradėdami seansą įjunkite patvirtintą įrenginių valdymą.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Įjungti tikrąjį valdymą? Pirmiausia išjunkite kitą valdymo automatiką, jei yra. Nuostatos taikomos ir mokantis; trūkstant esminių duomenų naudojama sezoninė atsarginė temperatūra.",
     "Enable simulation": "Įjungti modeliavimą",

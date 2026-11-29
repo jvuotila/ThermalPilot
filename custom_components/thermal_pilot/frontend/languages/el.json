@@ -227,6 +227,8 @@
     "Electricity prices from now and outdoor temperature": "Τιμές από τώρα και εξωτερική θερμοκρασία",
     "Embedded history is unavailable. Open the full Home Assistant history below.": "Ενσωματωμένο ιστορικό μη διαθέσιμο. Ανοίξτε το πλήρες παρακάτω.",
     "Emergency lower temperature limit shared by all rooms. Each room’s own target is the normal comfort goal. ThermalPilot prioritizes avoiding this limit even when electricity is expensive; this value is not the idle thermostat target.": "Απόλυτο κατώτερο όριο, όχι στόχος αδράνειας. Στόχος δωματίου άνεση· όριο προστατεύεται και σε ακριβές ώρες.",
+    "The thermostat is unavailable. Try again when it is back online.": "Ο θερμοστάτης δεν είναι διαθέσιμος. Δοκιμάστε ξανά όταν συνδεθεί.",
+    "The heating plan is updating. Try again once the new plan is ready.": "Το πλάνο θέρμανσης ενημερώνεται. Δοκιμάστε ξανά όταν είναι έτοιμο.",
     "Enable confirmed live control before starting a session.": "Ενεργοποιήστε τον επιβεβαιωμένο έλεγχο συσκευών πριν ξεκινήσετε μια συνεδρία.",
     "Enable real thermostat control? If another automation controls these thermostats, disable it first. ThermalPilot will apply its scheduled targets, even while the model is still learning. Missing essential data returns affected rooms to their seasonal fallback temperature.": "Ενεργοποίηση πραγματικού ελέγχου; Απενεργοποιήστε άλλη σχετική αυτοματοποίηση αν υπάρχει. Στόχοι εφαρμόζονται στη μάθηση· ελλιπή βασικά δεδομένα οδηγούν σε εποχική εφεδρεία.",
     "Enable simulation": "Ενεργοποίηση προσομοίωσης",
