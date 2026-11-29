@@ -14,8 +14,9 @@ function validateConfig(config) {
   return { ...config };
 }
 
+// Align with the picker heading even when neighboring previews are taller.
 const styles = `
-  :host{display:block;min-width:0;color:var(--primary-text-color,#212121);font-size:14px}
+  :host{display:block;align-self:start;min-width:0;color:var(--primary-text-color,#212121);font-size:14px}
   *{box-sizing:border-box}
   .card-header{
     color:var(--ha-card-header-color,var(--primary-text-color,#212121));

@@ -49,6 +49,7 @@ const turn = () => new Promise(setImmediate);
   card.connectedCallback();
   await turn();
   const html = () => card.shadowRoot.innerHTML;
+  assert.match(html(), /:host\{display:block;align-self:start;/);
   const count = () => [...html().matchAll(/<li>/g)].length;
   assert.equal(calls[0].type, 'thermal_pilot/away_calendar_card');
   assert.deepEqual({...card.getGridOptions()}, {columns: 12, min_columns: 3, rows: 'auto'});
