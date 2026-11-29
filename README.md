@@ -43,7 +43,7 @@ heating system, without ever letting it control anything.
   observed weather. History builds after installation and survives restarts and backups.
 - Supports primary room thermostats, secondary air-to-air heat-pump zones and
   independent garage control.
-- Includes sortable heat-retention estimates and two dashboard cards.
+- Includes sortable heat-retention estimates and three dashboard cards.
 - Works on phones and supports 25 interface languages.
 
 Tariff optimization is intended for heat pumps and electric resistance heating
@@ -535,13 +535,14 @@ observation only. See [control and fallback behavior](docs/GUIDE.md#control-and-
 
 ## Dashboard cards
 
-Both cards load automatically with the integration. Add them from your dashboard’s
+The cards load automatically with the integration. Add them from your dashboard’s
 card picker:
 
 - **ThermalPilot heat retention** — sortable table with selectable columns.
 - **ThermalPilot heating plan** — electricity prices and heating timelines.
+- **ThermalPilot manual heating** — start or schedule heating for selected rooms.
 
-Both support an optional title and language override.
+All three support an optional title. The heat retention and heating plan cards also support a language override.
 [Card configuration and YAML examples](docs/DASHBOARD-CARDS.md).
 
 ## Configuration examples and helpers

@@ -563,14 +563,15 @@ class ThermalPilotPanel extends HTMLElement {
   }
   disconnectedCallback(){this.cancelPanelLoads();this.stopNotificationSubscription();this.notificationDrawer?.close();this.awayDialog?.close();this.manualDialog?.close();this.settingTooltipCleanup?.();this.priceResizeObserver?.disconnect();this.temperatureResizeObserver?.disconnect();clearTimeout(this.manualSessionTimer);clearInterval(this.timer);clearTimeout(this.saveMessageTimer);}
   get entry(){return this._panel?.config?.entry_id;}
-  manualControlStatus(id){
-    const control=this.info?.manual_controls?.[id];
+  manualControlStatus(id,info=this.info,settings=this.settings){
+    const t=value=>translateText(value,settings?.language||'en');
+    const control=info?.manual_controls?.[id];
     const zone=id.startsWith('zone:');
-    const room=this.info?.data?.[zone?'zones':'rooms']?.[zone?id.slice(5):id];
-    const configured=this.settings?.rooms?.find(item=>item.id===id);
+    const room=info?.data?.[zone?'zones':'rooms']?.[zone?id.slice(5):id];
+    const configured=settings?.rooms?.find(item=>item.id===id);
     const entity=configured?.activity_entity||control?.entity||configured?.thermostat;
     const state=this._hass?.states?.[entity];
-    const air=zone||room?.air_control||airRoom(configured||{},this.settings)||(!configured?.is_garage&&this.settings?.house_heat_source==='air_to_air');
+    const air=zone||room?.air_control||airRoom(configured||{},settings)||(!configured?.is_garage&&settings?.house_heat_source==='air_to_air');
     let mode=null,known=false,operatingMode=false;
     if(state){
       // Live unavailable/idle states take priority over an older coordinator result.
@@ -592,11 +593,11 @@ class ThermalPilotPanel extends HTMLElement {
       }
     }else if(room?.actual_activity===1){mode='heat';known=true;}
     else if(room?.actual_activity===0){known=true;}
-    const label=this.t(mode==='heat'?'Heating':mode==='cool'?'Cooling':known?'Inactive':'Unavailable');
-    const activity=operatingMode?`${this.t('Operating mode')}: ${label}`:label;
+    const label=t(mode==='heat'?'Heating':mode==='cool'?'Cooling':known?'Inactive':'Unavailable');
+    const activity=operatingMode?`${t('Operating mode')}: ${label}`:label;
     const session=control?.session?.ends*1000>Date.now()?control.session:null;
-    const source=this.t(session?(session.mode==='heat'?'Manual heating':'Manual cooling'):'Automatic control');
-    const reason=session&&room?.pump_suggestion?.reason?this.t(room.pump_suggestion.reason):'';
+    const source=t(session?(session.mode==='heat'?'Manual heating':'Manual cooling'):'Automatic control');
+    const reason=session&&room?.pump_suggestion?.reason?t(room.pump_suggestion.reason):'';
     return {mode,session,text:[activity,source,reason].filter(Boolean).join(' · ')};
   }
   manualChartName(name,id,history,color){
@@ -606,27 +607,45 @@ class ThermalPilotPanel extends HTMLElement {
       ? [name,this.t('Fireplace air circulation'),circulation.join(', ')].join(' · ')
       : name;
     if(history||this.chartVisibility().manual===false||!controls||!Object.keys(controls).length)return `<div xmlns="http://www.w3.org/1999/xhtml" data-user-text title="${escapeHTML(nameTooltip)}" style="font:600 13px system-ui;color:${color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:22px">${escapeHTML(name)}</div>`;
-    const control=controls[id],status=this.manualControlStatus(id),session=status.session;
-    const schedule=this.settings.heating_enabled!==false?control?.schedule:null;
-    const language=this.settings.language||'en';
+    const control=controls[id],status=this.manualControlStatus(id);
     const buttons=['heat','cool'].map(mode=>{
       if(!control?.modes?.includes(mode))return '<span class="manual-slot" aria-hidden="true"></span>';
-      if(mode==='heat'&&schedule?.deadline*1000>Date.now()&&!session?.scheduled){
-        const label=this.t('Scheduled heating');
-        const time=new Intl.DateTimeFormat(language,{dateStyle:'short',timeStyle:'short'}).format(schedule.deadline*1000);
-        const target=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(schedule.target);
-        const detail=[`${label} · ${name}`,`${this.t('Target time')}: ${time}`,`${this.t('Target temperature')}: ${target} °C`];
-        return `<span class="manual-slot"><button type="button" class="manual-icon pending-schedule" data-manual-id="${escapeHTML(id)}" data-manual-mode="heat" aria-label="${escapeHTML(detail.join('. '))}" data-chart-detail="${escapeHTML(detail.join('\n'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button></span>`;
-      }
-      const manual=session?.mode===mode;
-      const active=status.mode===mode;
-      const label=this.t(mode==='heat'?'Manual heating':'Manual cooling');
-      const end=manual?new Intl.DateTimeFormat(this.settings.language||'en',{hour:'2-digit',minute:'2-digit'}).format(session.ends*1000):'';
-      const sessionDetail=manual?`${new Intl.NumberFormat(this.settings.language||'en',{maximumFractionDigits:2}).format(session.target)} °C · ${this.t('Ends at')} ${end}`:label;
-      const title=`${status.text} · ${sessionDetail}`;
-      return `<span class="manual-slot"><button type="button" class="manual-icon${active?' active':''}${manual?' manual-session':''}" data-manual-id="${escapeHTML(id)}" data-manual-mode="${mode}" aria-pressed="${manual}" aria-label="${escapeHTML(title+': '+name)}" title="${escapeHTML(title)}" ${!control.enabled&&!session?'disabled':''}>${mode==='heat'?HEATING_FLAME:COOLING_SNOWFLAKE}</button></span>`;
+      const indicator=this.manualIndicator(name,mode,control,status,this.settings);
+      const detail=escapeHTML(indicator.detail);
+      const tooltip=indicator.pending
+        ? `aria-label="${escapeHTML(indicator.detail.replaceAll('\n','. '))}" data-chart-detail="${detail}"`
+        : `aria-pressed="${indicator.manual}" aria-label="${escapeHTML(indicator.detail+': '+name)}" title="${detail}"`;
+      return `<span class="manual-slot"><button type="button" class="manual-icon${indicator.className}" data-manual-id="${escapeHTML(id)}" data-manual-mode="${mode}" ${tooltip} ${indicator.disabled?'disabled':''}>${indicator.icon}</button></span>`;
     }).join('');
     return `<div xmlns="http://www.w3.org/1999/xhtml" class="manual-name" style="color:${color}">${buttons}<span data-user-text class="manual-label" title="${escapeHTML(nameTooltip)}">${escapeHTML(name)}</span></div>`;
+  }
+  manualIndicator(name,mode,control,status,settings){
+    const language=settings.language||'en';
+    const t=value=>translateText(value,language);
+    const session=status.session;
+    const schedule=settings.heating_enabled!==false?control?.schedule:null;
+    const formatTemperature=target=>new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(target);
+    if(mode==='heat'&&schedule?.deadline*1000>Date.now()&&!session?.scheduled){
+      const time=new Intl.DateTimeFormat(language,{dateStyle:'short',timeStyle:'short'}).format(schedule.deadline*1000);
+      return {
+        pending:true,
+        className:' pending-schedule',
+        detail:[`${t('Scheduled heating')} · ${name}`,`${t('Target time')}: ${time}`,
+          `${t('Target temperature')}: ${formatTemperature(schedule.target)} °C`].join('\n'),
+        icon:'<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+      };
+    }
+    const active=status.mode===mode,manual=session?.mode===mode;
+    const end=manual?new Intl.DateTimeFormat(language,{hour:'2-digit',minute:'2-digit'}).format(session.ends*1000):'';
+    const sessionDetail=manual?`${formatTemperature(session.target)} °C · ${t('Ends at')} ${end}`
+      :t(mode==='heat'?'Manual heating':'Manual cooling');
+    return {
+      manual,
+      className:(active?' active':'')+(manual?' manual-session':''),
+      detail:`${status.text} · ${sessionDetail}`,
+      icon:mode==='heat'?HEATING_FLAME:COOLING_SNOWFLAKE,
+      disabled:!control?.enabled&&!session
+    };
   }
   awayCalendarButton(){
     const away=this.info?.data?.away;
@@ -1199,7 +1218,7 @@ class ThermalPilotPanel extends HTMLElement {
     helpResize?.observe(dialog);
   }
   openManualSession(id,mode,trigger){
-    const control=this.info?.manual_controls?.[id];if(!control)return;
+    const info=this.info,control=info?.manual_controls?.[id];if(!control)return;
     this.manualDialog?.close();
     const dialog=document.createElement('dialog');this.manualDialog=dialog;
     dialog.className='thermal-pilot-manual-dialog';dialog.setAttribute('aria-labelledby','manual-title');dialog.setAttribute('lang',this.settings.language||'en');
@@ -1295,7 +1314,9 @@ class ThermalPilotPanel extends HTMLElement {
       stop.disabled=true;
       try{
         const result=await this.call('manual',{room_id:id,...request});
-        this.info.manual_controls=result.manual_controls;
+        if(this.manualDialog!==dialog||!dialog.open)return;
+        info.manual_controls=result.manual_controls;
+        if(this.info!==info&&this.info)this.info.manual_controls=result.manual_controls;
         const current=result.manual_controls[id];
         savedSchedule=current.schedule??null;
         scheduleChanged=true;
@@ -1393,7 +1414,9 @@ class ThermalPilotPanel extends HTMLElement {
       dialog.querySelectorAll('button').forEach(button=>{button.disabled=true;});
       try{
         const result=await this.call('manual',{room_id:id,mode:stop?'stop':mode,...(stop?{}:{minutes:Number(dialog.querySelector('select').value),...(needsTarget?{target:Number(input.value)}:{})})});
-        this.info.manual_controls=result.manual_controls;
+        if(this.manualDialog!==dialog||!dialog.open)return;
+        info.manual_controls=result.manual_controls;
+        if(this.info!==info&&this.info)this.info.manual_controls=result.manual_controls;
         dialog.close();await this.load();
       }catch(error){
         const alert=dialog.querySelector('[role=alert]');alert.hidden=false;alert.textContent=this.t('Unable to change the manual session. Check the connection and current control settings.');
@@ -1413,7 +1436,7 @@ class ThermalPilotPanel extends HTMLElement {
       if(scheduleChanged){
         this.render();
         const replacement=[...this.shadowRoot.querySelectorAll('[data-manual-id][data-manual-mode="heat"]')]
-          .find(button=>button.dataset.manualId===id);
+          .find(button=>button.dataset.manualId===id&&button.dataset.roomRef===trigger?.dataset?.roomRef);
         replacement?.focus();
       }else{
         trigger?.focus();

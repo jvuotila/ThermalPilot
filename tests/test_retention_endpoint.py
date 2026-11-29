@@ -53,18 +53,20 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         namespace={'DOMAIN':'thermal_pilot','VERSION':'test-version','Path':Path,'__file__':str(SOURCE),
                    'StaticPathConfig':lambda *args:args,'frontend':frontend,'BackupView':lambda hass: 'backup-view',
                    'websocket_api':types.SimpleNamespace(async_register_command=lambda hass,handler:None)}
-        for name in ('ws_get','ws_subscribe_notifications','ws_retention','ws_plan_chart','ws_save','ws_history','ws_reset','ws_manual','ws_away','ws_test_sources'):namespace[name]=object()
+        for name in ('ws_get','ws_subscribe_notifications','ws_retention','ws_plan_chart','ws_save','ws_history','ws_reset','ws_manual','ws_manual_heating_card','ws_away','ws_test_sources'):namespace[name]=object()
         exec(compile(ast.Module(body=[setup],type_ignores=[]),str(SOURCE),'exec'),namespace)
         hass=types.SimpleNamespace(data={},http=types.SimpleNamespace(async_register_static_paths=register_paths,register_view=lambda view:events.append(('view',view))))
         await namespace['async_setup_entry'](hass,None)
         await namespace['async_setup_entry'](hass,None)
-        self.assertEqual([event[0] for event in events],['paths','module','module','view'])
+        self.assertEqual([event[0] for event in events],['paths','module','module','module','view'])
         self.assertIn('/thermal_pilot/heat-retention-card.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/localization.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/languages',[path[0] for path in events[0][1]])
         self.assertEqual(events[1][1],'/thermal_pilot/heat-retention-card.js?v=test-version')
 
         self.assertEqual(events[2][1],'/thermal_pilot/plan-chart-card.js?v=test-version')
+        self.assertIn('/thermal_pilot/manual-heating-card.js', [path[0] for path in events[0][1]])
+        self.assertEqual(events[3][1], '/thermal_pilot/manual-heating-card.js?v=test-version')
 
 class PlanChartEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -211,3 +213,37 @@ class NotificationSubscriptionTests(unittest.TestCase):
         }}))
         connection.subscriptions.pop(4)()
         self.assertFalse(listeners)
+
+
+class ManualHeatingCardEndpointTests(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_card_metadata_and_selected_state(self):
+        handler = next(node for node in ast.parse(SOURCE.read_text()).body
+                       if isinstance(node, ast.AsyncFunctionDef) and node.name == 'ws_manual_heating_card')
+        self.assertIn('require_admin', [item.attr for item in handler.decorator_list if isinstance(item, ast.Attribute)])
+        handler.decorator_list = []
+        namespace = {'PilotCoordinator': Coordinator, 'DOMAIN': 'thermal_pilot'}
+        exec(compile(ast.Module(body=[handler], type_ignores=[]), str(SOURCE), 'exec'), namespace)
+        endpoint = namespace['ws_manual_heating_card']
+        connection = Connection()
+        home = Coordinator()
+        home.settings['rooms'].append({'id': 'cool', 'name': 'Cool only'})
+        home.manual_controls = lambda: {
+            'room': {'modes': ['heat'], 'schedule': {'target': 10}},
+            'cool': {'modes': ['cool']},
+            'zone:pump': {'modes': ['heat']},
+        }
+        home.data['rooms']['room']['actual_activity'] = 1
+        hass = types.SimpleNamespace(data={'thermal_pilot': {'_registered': True, 'home': home}})
+        await endpoint(hass, connection, {'id': 1})
+        self.assertEqual(connection.result['entries'], [{
+            'entry_id': 'home', 'title': 'Home', 'language': 'fi',
+            'rooms': [{'id': 'room', 'name': 'Garage'}],
+        }])
+        await endpoint(hass, connection, {'id': 2, 'rooms': ['home/room', 'missing/room']})
+        entry, = connection.result['entries']
+        self.assertEqual(entry['settings']['rooms'][0]['thermostat'], 'climate.private')
+        self.assertEqual(entry['manual_controls'], {'room': home.manual_controls()['room']})
+        self.assertEqual(entry['data']['rooms']['room']['actual_activity'], 1)
+        self.assertNotIn('model', entry['data']['rooms']['room'])
+        await endpoint(hass, connection, {'id': 3, 'rooms': []})
+        self.assertEqual(connection.result['entries'], [])

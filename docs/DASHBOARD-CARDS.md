@@ -76,3 +76,18 @@ and shows measured COP points and the dashed forecast above the weather.
 only to Home Assistant administrators. Enable it to use the same timed session
 controls and device safeguards as the integration's Plan tab. The card shows
 controls only for the modes supported by each controller.
+
+## Manual heating
+
+Add **ThermalPilot manual heating** from the dashboard card picker. Choose one
+or more rooms and optionally enter a title for the group. Rooms appear
+alphabetically by default. Drag the handles to save a custom order. New rooms
+then appear at the end of that order.
+
+Press a room button to open the same manual heating dialog as the Plan tab.
+Use it to heat immediately or to schedule, change or cancel heating. The flame
+fills when the room is heating. A clock marks a pending schedule. Hover over
+or focus the button to see its target time and temperature.
+
+Manual heating requires a Home Assistant administrator and uses the same
+device limits and control settings as the integration.

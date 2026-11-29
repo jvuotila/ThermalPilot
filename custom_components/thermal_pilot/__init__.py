@@ -36,15 +36,18 @@ async def async_setup_entry(hass, entry):
                 str(Path(__file__).parent/'frontend'/'plan-chart-card.js'), False),
             StaticPathConfig('/thermal_pilot/heat-retention-card.js',
                 str(Path(__file__).parent/'frontend'/'heat-retention-card.js'), False),
+            StaticPathConfig('/thermal_pilot/manual-heating-card.js',
+                str(Path(__file__).parent/'frontend'/'manual-heating-card.js'), False),
             StaticPathConfig('/thermal_pilot/icon.png',
                 str(Path(__file__).parent/'brand'/'icon.png'), False),
             StaticPathConfig('/thermal_pilot/rooms-floor-plan.png',
                 str(Path(__file__).parent/'frontend'/'rooms-floor-plan.png'), False)])
         for handler in (ws_get, ws_subscribe_notifications, ws_retention, ws_plan_chart, ws_save,
-                        ws_history, ws_reset, ws_manual, ws_away, ws_test_sources):
+                        ws_history, ws_reset, ws_manual, ws_manual_heating_card, ws_away, ws_test_sources):
             websocket_api.async_register_command(hass, handler)
         frontend.add_extra_js_url(hass, f'/thermal_pilot/heat-retention-card.js?v={VERSION}')
         frontend.add_extra_js_url(hass, f'/thermal_pilot/plan-chart-card.js?v={VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/manual-heating-card.js?v={VERSION}')
         hass.http.register_view(BackupView(hass))
         domain['_registered'] = True
     coordinator = PilotCoordinator(hass, entry)
@@ -400,6 +403,62 @@ async def ws_reset(hass, connection, msg):
             c.reset_learning(msg['room_id'])
         await c.async_request_refresh()
         connection.send_result(msg['id'], {'reset':True})
+
+
+@websocket_api.websocket_command({
+    vol.Required('type'): 'thermal_pilot/manual_heating_card',
+    vol.Optional('rooms'): [str],
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_manual_heating_card(hass, connection, msg):
+    """Read room choices or the selected rooms' live manual control state."""
+    selected = set(msg['rooms']) if 'rooms' in msg else None
+    entries = []
+    for entry_id, coordinator in hass.data.get(DOMAIN, {}).items():
+        if not isinstance(coordinator, PilotCoordinator):
+            continue
+        settings = coordinator.settings
+        rooms = settings.get('rooms', [])
+        if selected is not None:
+            rooms = [room for room in rooms if f"{entry_id}/{room['id']}" in selected]
+            if not rooms:
+                continue
+        controls = coordinator.manual_controls()
+        entry = {
+            'entry_id': entry_id,
+            'title': coordinator.entry.title,
+            'language': settings.get('language', 'en'),
+        }
+        if selected is None:
+            entry['rooms'] = [
+                {'id': room['id'], 'name': room['name']}
+                for room in rooms if 'heat' in controls.get(room['id'], {}).get('modes', [])
+            ]
+        else:
+            room_keys = ('id', 'name', 'activity_entity', 'is_garage', 'heat_control', 'thermostat', 'garage_heat_source')
+            room_data = (coordinator.data or {}).get('rooms', {})
+            entry['settings'] = {
+                'language': entry['language'],
+                'heating_enabled': settings.get('heating_enabled'),
+                'house_heat_source': settings.get('house_heat_source'),
+                'minimum_run_minutes': settings.get('minimum_run_minutes'),
+                'rooms': [{key: room[key] for key in room_keys if key in room} for room in rooms],
+            }
+            entry['manual_controls'] = {
+                room['id']: controls[room['id']] for room in rooms if room['id'] in controls
+            }
+            entry['data'] = {'rooms': {}}
+            for room in rooms:
+                room_id = room['id']
+                data = room_data.get(room_id, {})
+                entry['data']['rooms'][room_id] = {
+                    'air_control': data.get('air_control'),
+                    'actual_activity': data.get('actual_activity'),
+                    'pump_suggestion': {'reason': (data.get('pump_suggestion') or {}).get('reason')},
+                }
+        entries.append(entry)
+    connection.send_result(msg['id'], {'entries': entries})
 
 
 @websocket_api.websocket_command({

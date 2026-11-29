@@ -1065,6 +1065,12 @@
     "Live thermostat control is not enabled.": "Termostaattien todellinen ohjaus ei ole käytössä."
   },
   "cardMessages": {
+    "Open manual heating for each selected room to start heating now or schedule it for later.": "Kortti avaa kunkin valitun huoneen manuaalisen lämmityksen. Voit aloittaa lämmityksen heti tai ajastaa sen.",
+    "Drag the handles to reorder rooms.": "Muuta järjestystä vetämällä kahvasta.",
+    "Manual heating requires a Home Assistant administrator.": "Manuaalinen lämmitys edellyttää Home Assistantin järjestelmänvalvojan oikeuksia.",
+    "Select rooms in the card settings.": "Valitse huoneet kortin asetuksissa.",
+    "Selected rooms": "Valitut huoneet",
+    "Select room": "Valitse huone",
     "1°C drop": "Yhden asteen lasku",
     "6-hour loss": "Lämpötilan lasku 6 tunnissa",
     "Actual heating in displayed period:": "Toteutunut lämmitys näytetyllä ajanjaksolla:",

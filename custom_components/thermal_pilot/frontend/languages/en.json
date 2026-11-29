@@ -1030,6 +1030,12 @@
   },
   "legacy": {},
   "cardMessages": {
+    "Open manual heating for each selected room to start heating now or schedule it for later.": "Open manual heating for each selected room to start heating now or schedule it for later.",
+    "Drag the handles to reorder rooms.": "Drag the handles to reorder rooms.",
+    "Manual heating requires a Home Assistant administrator.": "Manual heating requires a Home Assistant administrator.",
+    "Select rooms in the card settings.": "Select rooms in the card settings.",
+    "Selected rooms": "Selected rooms",
+    "Select room": "Select room",
     "1°C drop": "1°C drop",
     "6-hour loss": "6-hour loss",
     "Actual heating in displayed period:": "Actual heating in displayed period:",
