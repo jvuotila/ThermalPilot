@@ -2,6 +2,7 @@ const {readFrontendSource}=require('./frontend_source.cjs');
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),path=require('path');
 const definitions=new Map(),timers=new Map();let nextTimer=0;
 class Element{
+ getRootNode(){return this.rootNode??{};}
  attachShadow(){this.form={addEventListener(type,handler){this[type]=handler;}};const root={innerHTML:'',handlers:[],querySelector:selector=>selector==='ha-form'&&this.shadowRoot.innerHTML.includes('<ha-form>')?this.form:null,querySelectorAll(selector){if(selector!=='[data-sort]')return [];this.handlers=Array.from(this.innerHTML.matchAll(/data-sort="([^"]+)"/g),match=>({dataset:{sort:match[1]},addEventListener(type,handler){this.click=handler;}}));return this.handlers;}};this.shadowRoot=root;}
  dispatchEvent(event){this.event=event;}
 }
@@ -14,6 +15,7 @@ const sample={language:'fi',entries:[{entry_id:'one',title:'Home'}],rooms:[room(
  const card=new Card(),calls=[];card.setConfig({});card.hass={language:'en',connection:{},callWS:async request=>{calls.push(request);return structuredClone(sample);}};
  assert.equal(calls.length,0);card.connectedCallback();await new Promise(setImmediate);
  assert.deepEqual(JSON.parse(JSON.stringify(calls)),[{type:'thermal_pilot/retention'}]);
+ assert.match(card.shadowRoot.innerHTML, /:host\{display:block;align-self:start;/);
  assert.match(card.shadowRoot.innerHTML,/Huone/);assert.match(card.shadowRoot.innerHTML,/Opettelee/);assert.doesNotMatch(card.shadowRoot.innerHTML,/Mukautuva|Alkuarvio/);assert.doesNotMatch(card.shadowRoot.innerHTML,/<h2|<p>|<summary/);
  assert.deepEqual(Array.from(card.sortedRooms(),r=>r.id),['Fast','Learning','Slow','Garage']);
  const headers=card.shadowRoot.handlers;headers.find(button=>button.dataset.sort==='drop_1c').click();
@@ -28,6 +30,18 @@ const sample={language:'fi',entries:[{entry_id:'one',title:'Home'}],rooms:[room(
  sample.rooms[0].name='<img src=x onerror=alert(1)>';await card.refresh();assert.doesNotMatch(card.shadowRoot.innerHTML,/<img/);assert.match(card.shadowRoot.innerHTML,/&lt;img/);
  card._hass.callWS=async()=>{throw Error('private server detail');};await card.refresh();assert.doesNotMatch(card.shadowRoot.innerHTML,/private server detail|<td>Slow/);assert.match(card.shadowRoot.innerHTML,/colspan=/);
  assert.ok(timers.size);card.disconnectedCallback();assert.equal(timers.size,0);
+ const picker=new Card();
+ const stub=Card.getStubConfig();
+ picker.rootNode={host:{localName:'hui-card-picker'}};
+ picker.setConfig(stub);
+ picker._data=sample;
+ picker.render();
+ const columns=()=>Array.from(picker.shadowRoot.innerHTML.matchAll(/<th scope="col" data-column="([^"]+)"/g),match=>match[1]);
+ assert.deepEqual(columns(),['room','cooling_speed']);
+ assert.doesNotMatch(picker.shadowRoot.innerHTML,/<td data-column="(?:loss_6h|drop_1c)">/);
+ picker.rootNode={host:{localName:'hui-card-preview'}};
+ picker.render();
+ assert.deepEqual(columns(),['room','loss_6h','drop_1c','cooling_speed']);
  const titled=new Card();titled.setConfig({title:'My <garage> & rooms'});assert.match(titled.shadowRoot.innerHTML,/<h2 class="title">My &lt;garage&gt; &amp; rooms<\/h2>/);
  titled.setConfig({title:'   '});assert.doesNotMatch(titled.shadowRoot.innerHTML,/<h2/);
  assert.throws(()=>titled.setConfig({title:123}),/title must be text/);

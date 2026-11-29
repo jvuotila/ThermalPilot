@@ -47,12 +47,14 @@ function orderedRooms(config, rooms) {
 const cardStyle = `
   :host{display:block;color:var(--primary-text-color,#213547);font:14px system-ui}
   .title{font-size:22px;line-height:1.25;font-weight:600;margin:0 0 14px;overflow-wrap:anywhere}
-  .buttons{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),264px));gap:12px}
+  .buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(160px,calc(50% - 6px))),1fr));gap:12px}
+  .room-tile:only-child{max-inline-size:264px}
   .room-tile{position:relative;min-width:0}
   .room-button{box-sizing:border-box;width:100%;height:100%;min-height:60px;display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--divider-color,#bccbd0);border-radius:12px;background:var(--ha-card-background,var(--card-background-color,#fff));color:inherit;text-align:start;cursor:pointer;font:600 15px system-ui}
   .room-button:hover:not(:disabled){border-color:var(--primary-color,#007f8b)}
   .room-button:focus-visible{outline:2px solid var(--primary-color,#007f8b);outline-offset:3px}
   .room-button:disabled{cursor:default;opacity:.6}
+  .example .room-button:disabled{opacity:1}
   .heat-icon{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;color:var(--secondary-text-color,#53666d)}
   .heat-icon svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}
   .heat-icon.active{color:light-dark(#c74235,#ff8176);background:light-dark(#ffe1dc,#572b29)}
@@ -135,7 +137,7 @@ class ManualHeatingCard extends Panel {
 
   get entry() { return this.info?.entry_id; }
   getCardSize() { return Math.max(1, this.config.rooms.length + Number(Boolean(this.config.title?.trim()))); }
-  getGridOptions() { return { columns: 6, min_columns: 3 }; }
+  getGridOptions() { return { columns: 12, min_columns: 3, rows: 'auto' }; }
 
   async call(type, extra) {
     const info = this.info;
@@ -244,7 +246,21 @@ class ManualHeatingCard extends Panel {
       const delay = Math.min(...expirations.map(time => time * 1000 - now).filter(delay => delay > 0));
       if (delay < 60000) this.indicatorTimer = setTimeout(() => this.render(), delay + 10);
     }
-    const html = `<style>${cardStyle}</style>${heading}${message
+    let example = '';
+    if (!this.config.rooms.length) {
+      const { icon } = this.manualIndicator('', 'heat', null, {}, { language });
+      // The picker centers previews beside taller cards. Let the empty card
+      // fill that space so the example stays visible near the picker heading.
+      example = `<style>:host{align-self:stretch}</style><div class="buttons example">
+        <div class="room-tile">
+          <button class="room-button" type="button" disabled>
+            <span class="heat-icon" aria-hidden="true">${icon}</span>
+            <span class="name">${esc(t('Room'))}</span>
+          </button>
+        </div>
+      </div>`;
+    }
+    const html = `<style>${cardStyle}</style>${heading}${example}${message
       ? `<div class="message" role="status">${esc(message)}</div>`
       : `<div class="buttons">${buttons}</div>`}`;
     if (html === this.rendered) return;
@@ -268,6 +284,7 @@ const editorStyle = `
   :focus-visible{outline:2px solid var(--primary-color,#007f8b);outline-offset:2px}
   ol{list-style:none;display:grid;gap:6px;padding:0;margin:12px 0 0}
   li{display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:4px;min-height:42px;border:1px solid var(--divider-color,#bccbd0);border-radius:7px;background:var(--card-background-color,#fff);transition:transform 160ms ease}
+  li:only-child{grid-template-columns:minmax(0,1fr) 36px;padding-inline-start:12px}
   li span{overflow-wrap:anywhere}
   li button,.drag-handle{width:32px;height:34px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:inherit;font:20px system-ui}
   li button{cursor:pointer}

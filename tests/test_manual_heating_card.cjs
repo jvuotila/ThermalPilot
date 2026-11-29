@@ -46,6 +46,7 @@ const refs = html => [...html.matchAll(/data-room-ref="([^"]+)"/g)].map(match =>
 
 async function testCard() {
   const card = new Card();
+  assert.deepEqual({...card.getGridOptions()}, {columns: 12, min_columns: 3, rows: 'auto'});
   const calls = [];
   let respondToRead;
   const hass = {
@@ -59,13 +60,25 @@ async function testCard() {
       return {entries: [{...entry, manual_controls: structuredClone(controls)}]};
     },
   };
-  card.setConfig({rooms: ['home/kitchen', 'home/bath'], title: 'Heating <now>'});
-  card.hass = hass;
+  const stub = Card.getStubConfig();
+  assert.equal(stub.rooms.length, 0);
+  card.setConfig(stub);
+  card.hass = {...hass, language: 'fi'};
   card.connectedCallback();
+  const preview = card.shadowRoot.innerHTML;
+  assert.match(preview, /class="buttons example"[\s\S]*<button class="room-button" type="button" disabled>/);
+  assert.match(preview, /<span class="name">Huone<\/span>/);
+  assert.deepEqual(refs(preview), []);
+  assert.equal(calls.length, 0);
+
+  card.setConfig({rooms: ['home/kitchen', 'home/bath'], title: 'Heating <now>'});
   await turn();
   const html = () => card.shadowRoot.innerHTML;
   assert.deepEqual(refs(html()), ['home/bath', 'home/kitchen']);
+  assert.match(html(), /grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,max\(160px,calc\(50% - 6px\)\)\),1fr\)\)/);
+  assert.match(html(), /\.name,\.message\{min-width:0;overflow-wrap:anywhere\}/);
   assert.match(html(), /Heating &lt;now&gt;/);
+  assert.doesNotMatch(html(), /class="buttons example"/);
   assert.equal(calls[0].type, 'thermal_pilot/manual_heating_card');
   assert.deepEqual(Array.from(calls[0].rooms), ['home/kitchen', 'home/bath']);
 
@@ -147,8 +160,17 @@ async function testEditor() {
   editor.shadowRoot.handlers.input({target: {name: 'title', value: 'Heating'}});
   assert.equal(configEvents.at(-1).title, 'Heating');
   editor.setConfig({rooms: ['home/kitchen']});
+  assert.match(html(), /li:only-child\{grid-template-columns:minmax\(0,1fr\) 36px;/);
+  assert.match(html(), /class="drag-handle" aria-hidden="true" hidden/);
+  assert.doesNotMatch(html(), /<p class="sort-hint">/);
   editor.shadowRoot.handlers.change({target: {name: 'room', value: 'home/bath'}});
   assert.deepEqual(configEvents.at(-1).rooms, ['home/bath', 'home/kitchen']);
+  assert.doesNotMatch(html(), /class="drag-handle" aria-hidden="true" hidden/);
+
+  const removeButton = {closest: () => ({dataset: {roomRow: 'home/bath'}})};
+  editor.shadowRoot.handlers.click({target: {closest: () => removeButton}});
+  assert.deepEqual(order(), ['home/kitchen']);
+  assert.match(html(), /class="drag-handle" aria-hidden="true" hidden/);
 }
 
 Promise.all([testCard(), testEditor()]).then(() => {
