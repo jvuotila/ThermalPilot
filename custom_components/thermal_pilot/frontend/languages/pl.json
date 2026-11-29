@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Trwa zaplanowane ogrzewanie",
     "Solar electricity heating": "Ogrzewanie energią słoneczną",
     "Garage door open: heating paused": "Brama garażowa otwarta: ogrzewanie wstrzymane",
+    "The history card requires a Home Assistant administrator.": "Karta historii wymaga uprawnień administratora Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Karta stanu wymaga uprawnień administratora Home Assistant.",
     "Schedule": "Zaplanuj",
     "Target date and time": "Docelowa data i godzina",

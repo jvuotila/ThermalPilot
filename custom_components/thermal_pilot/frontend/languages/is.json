@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Tímasett hitun í gangi",
     "Solar electricity heating": "Hitun með sólarrafmagni",
     "Garage door open: heating paused": "Bílskúrshurð opin: hitun í hléi",
+    "The history card requires a Home Assistant administrator.": "Sögukortið krefst stjórnandaréttinda í Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Stöðukortið krefst stjórnandaréttinda í Home Assistant.",
     "Schedule": "Tímasetja",
     "Target date and time": "Markdagsetning og tími",

@@ -36,3 +36,5 @@ jobs:
       - run: node tests/test_away_calendar_card.cjs
       - run: node --check custom_components/thermal_pilot/frontend/status-card.js
       - run: node tests/test_status_card.cjs
+      - run: node --check custom_components/thermal_pilot/frontend/history-chart-card.js
+      - run: node tests/test_history_chart_card.cjs

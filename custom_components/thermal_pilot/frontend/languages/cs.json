@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Probíhá naplánované vytápění",
     "Solar electricity heating": "Vytápění solární elektřinou",
     "Garage door open: heating paused": "Garážová vrata jsou otevřená: vytápění pozastaveno",
+    "The history card requires a Home Assistant administrator.": "Karta historie vyžaduje oprávnění správce Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Karta stavu vyžaduje oprávnění správce Home Assistant.",
     "Schedule": "Naplánovat",
     "Target date and time": "Cílové datum a čas",

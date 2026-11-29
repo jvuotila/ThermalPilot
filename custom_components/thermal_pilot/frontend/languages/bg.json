@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Планирано отопление в ход",
     "Solar electricity heating": "Отопление със слънчева електроенергия",
     "Garage door open: heating paused": "Гаражната врата е отворена: отоплението е спряно",
+    "The history card requires a Home Assistant administrator.": "Картата с историята изисква администраторски права в Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Картата за състояние изисква администраторски права в Home Assistant.",
     "Schedule": "Планирай",
     "Target date and time": "Целева дата и час",

@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Προγραμματισμένη θέρμανση σε εξέλιξη",
     "Solar electricity heating": "Θέρμανση με ηλιακή ηλεκτρική ενέργεια",
     "Garage door open: heating paused": "Η πόρτα του γκαράζ είναι ανοιχτή: η θέρμανση έχει διακοπεί",
+    "The history card requires a Home Assistant administrator.": "Η κάρτα ιστορικού απαιτεί δικαιώματα διαχειριστή στο Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Η κάρτα κατάστασης απαιτεί δικαιώματα διαχειριστή στο Home Assistant.",
     "Schedule": "Προγραμματισμός",
     "Target date and time": "Ημερομηνία και ώρα στόχου",

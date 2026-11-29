@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Încălzire programată în curs",
     "Solar electricity heating": "Încălzire cu energie electrică solară",
     "Garage door open: heating paused": "Ușa garajului este deschisă: încălzirea este oprită temporar",
+    "The history card requires a Home Assistant administrator.": "Cardul de istoric necesită drepturi de administrator în Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Cardul de stare necesită drepturi de administrator în Home Assistant.",
     "Schedule": "Programează",
     "Target date and time": "Data și ora țintă",

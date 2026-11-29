@@ -58,7 +58,7 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         hass=types.SimpleNamespace(data={},http=types.SimpleNamespace(async_register_static_paths=register_paths,register_view=lambda view:events.append(('view',view))))
         await namespace['async_setup_entry'](hass,None)
         await namespace['async_setup_entry'](hass,None)
-        self.assertEqual([event[0] for event in events],['paths','module','module','module','module','module','view'])
+        self.assertEqual([event[0] for event in events],['paths','module','module','module','module','module','module','view'])
         self.assertIn('/thermal_pilot/heat-retention-card.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/localization.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/languages',[path[0] for path in events[0][1]])
@@ -71,13 +71,15 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[4][1], '/thermal_pilot/away-calendar-card.js?v=test-version')
         self.assertIn('/thermal_pilot/status-card.js', [path[0] for path in events[0][1]])
         self.assertEqual(events[5][1], '/thermal_pilot/status-card.js?v=test-version')
+        self.assertIn('/thermal_pilot/history-chart-card.js', [path[0] for path in events[0][1]])
+        self.assertEqual(events[6][1], '/thermal_pilot/history-chart-card.js?v=test-version')
 
 class PlanChartEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from datetime import datetime, timezone
         tree=ast.parse(SOURCE.read_text());handler=next(item for item in tree.body if isinstance(item,ast.AsyncFunctionDef) and item.name=='ws_plan_chart')
         self.assertFalse(any(isinstance(item,ast.Attribute) and item.attr=='require_admin' for item in handler.decorator_list))
-        handler.decorator_list=[];namespace={'PilotCoordinator':Coordinator,'DOMAIN':'thermal_pilot','chart_history_entities':lambda hass,c:{'rooms':{'room':'sensor.room'},'zones':{'zone':'sensor.zone'}},'dt_util':types.SimpleNamespace(utcnow=lambda:datetime(2026,10,15,tzinfo=timezone.utc))}
+        handler.decorator_list=[];namespace={'PilotCoordinator':Coordinator,'DOMAIN':'thermal_pilot','HISTORY_HOUR_SECONDS':3600,'chart_history_entities':lambda hass,c:{'rooms':{'room':'sensor.room'},'zones':{'zone':'sensor.zone'}},'dt_util':types.SimpleNamespace(utcnow=lambda:datetime(2026,10,15,tzinfo=timezone.utc))}
         exec(compile(ast.Module(body=[handler],type_ignores=[]),str(SOURCE),'exec'),namespace);self.handler=namespace['ws_plan_chart'];self.connection=Connection();self.coordinator=Coordinator()
         self.coordinator.manual_controls = lambda: {'room': {'modes': ['heat']}}
         self.coordinator.settings.update(house_heat_source='air_to_water',heating_zones=[{'id':'zone','name':'Zone','thermostat':'climate.secret','heating_strategy':'tariff'}])
@@ -109,6 +111,39 @@ class PlanChartEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('internal',result['data']['price_chart'][0])
         self.assertEqual(result['data']['weather_forecast'],[{'datetime':'weather-time','temperature':12.1,'condition':'cloudy'}])
         self.assertEqual(result['data']['weather_forecast_history'],[{'datetime':'past','temperature':1,'condition':'snowy','issued':123}])
+
+    async def test_dashboard_history_requires_admin_and_skips_forecast_matching(self):
+        from unittest.mock import Mock
+
+        summary = {'rows': [{'room_id': 'room', 'time': 3600, 'heat_seconds': 600,
+                             'cool_seconds': 120, 'suggested_seconds': 300, 'temperature': 19}],
+                   'outdoor': [{'time': 3600, 'outdoor': 3}], 'prices': [{'time': 3600, 'price': 17}]}
+        raw = [{'room_id': 'room', 'time': 3600, 'activity': 1, 'price': 17, 'outdoor': 3,
+                'temperature': 19, 'forecast_1h': 20}]
+        self.coordinator.history_db = types.SimpleNamespace(
+            read_chart=Mock(return_value=raw), read_hourly_chart=Mock(return_value=summary))
+        async def run_executor(func, *args):
+            return func(*args)
+        self.hass.async_add_executor_job = run_executor
+
+        await self.handler(self.hass, self.connection, {'id': 1, 'history_hours': 48})
+        self.assertEqual(self.connection.error[1], 'unauthorized')
+        self.coordinator.history_db.read_chart.assert_not_called()
+        self.connection.user = types.SimpleNamespace(is_admin=True)
+        await self.handler(self.hass, self.connection, {'id': 2, 'history_hours': 48, 'include_manual_controls': True})
+        result = self.connection.result
+        self.coordinator.history_db.read_chart.assert_called_once()
+        self.assertEqual(self.coordinator.history_db.read_chart.call_args.args[1:], (None, True))
+        self.assertEqual(result['history'], [{'room_id': 'room', 'time': 3600, 'activity': 1, 'price': 17, 'outdoor': 3}])
+        self.assertNotIn('manual_controls', result)
+        self.assertNotIn('temperature_history_entities', result['data'])
+
+        await self.handler(self.hass, self.connection, {'id': 3, 'history_hours': 720})
+        self.coordinator.history_db.read_hourly_chart.assert_called_once()
+        self.assertIs(self.coordinator.history_db.read_hourly_chart.call_args.args[2], False)
+        self.assertEqual(self.connection.result['hourly_history'], {key: summary[key] for key in ('outdoor', 'prices')})
+        self.assertEqual(self.connection.result['history'][0]['heat_seconds'], 600)
+        self.assertNotIn('temperature', self.connection.result['history'][0])
 
     async def test_panel_plan_uses_same_history_path_as_card(self):
         handler = next(item for item in ast.parse(SOURCE.read_text()).body

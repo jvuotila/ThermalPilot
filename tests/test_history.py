@@ -98,6 +98,11 @@ class HistoryTests(unittest.TestCase):
         self.assertIn(zone, plan)
         self.assertFalse(any('forecast_3h' in row for row in plan))
 
+        timeline = self.db.read_chart(304, include_prices=True)
+        self.assertEqual(timeline[0], {**plan[0], 'price': 17})
+        self.assertIn(zone, timeline)
+        self.assertFalse(any('temperature' in row or 'forecast_3h' in row for row in timeline))
+
         history = {row['time']: row for row in self.db.read_chart(304, 10900)
                    if row['room_id'] == 'test'}
         self.assertEqual(history[305]['price'], 17)
@@ -151,6 +156,16 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(data['prices'][1]['price'], 0)
         self.assertEqual(data['outdoor'][0], {
             'time': 3600, 'outdoor': -6, 'outdoor_min': -10, 'outdoor_max': -4,
+        })
+
+        timeline = self.db.read_hourly_chart(3500, 10860, include_room_temperatures=False)
+        self.assertEqual(timeline, {
+            **data,
+            'rows': [
+                {key: value for key, value in row.items() if not key.startswith('temperature')}
+                for row in data['rows']
+                if any(key in row for key in ('heat_seconds', 'cool_seconds', 'suggested_seconds'))
+            ],
         })
 
     def test_different_actual_heating_is_reported_and_context_changes_are_excluded(self):

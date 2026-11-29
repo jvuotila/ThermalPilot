@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Notiek ieplānotā apkure",
     "Solar electricity heating": "Apkure ar saules elektroenerģiju",
     "Garage door open: heating paused": "Garāžas vārti atvērti: apkure apturēta",
+    "The history card requires a Home Assistant administrator.": "Vēstures kartītei nepieciešamas Home Assistant administratora tiesības.",
     "The status card requires a Home Assistant administrator.": "Statusa kartītei nepieciešamas Home Assistant administratora tiesības.",
     "Schedule": "Ieplānot",
     "Target date and time": "Mērķa datums un laiks",

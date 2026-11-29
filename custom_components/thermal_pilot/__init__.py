@@ -34,6 +34,8 @@ async def async_setup_entry(hass, entry):
             ),
             StaticPathConfig('/thermal_pilot/plan-chart-card.js',
                 str(Path(__file__).parent/'frontend'/'plan-chart-card.js'), False),
+            StaticPathConfig('/thermal_pilot/history-chart-card.js',
+                str(Path(__file__).parent/'frontend'/'history-chart-card.js'), False),
             StaticPathConfig('/thermal_pilot/heat-retention-card.js',
                 str(Path(__file__).parent/'frontend'/'heat-retention-card.js'), False),
             StaticPathConfig('/thermal_pilot/manual-heating-card.js',
@@ -55,6 +57,7 @@ async def async_setup_entry(hass, entry):
         frontend.add_extra_js_url(hass, f'/thermal_pilot/manual-heating-card.js?v={VERSION}')
         frontend.add_extra_js_url(hass, f'/thermal_pilot/away-calendar-card.js?v={VERSION}')
         frontend.add_extra_js_url(hass, f'/thermal_pilot/status-card.js?v={VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/history-chart-card.js?v={VERSION}')
         hass.http.register_view(BackupView(hass))
         domain['_registered'] = True
     coordinator = PilotCoordinator(hass, entry)
@@ -243,10 +246,15 @@ def ws_retention(hass, connection, msg):
     vol.Optional('entry_id'): str,
     vol.Optional('metadata_only'): bool,
     vol.Optional('include_manual_controls'): bool,
+    vol.Optional('history_hours'): vol.In((24, 48, 96, 144, 336, 720)),
 })
 @websocket_api.async_response
 async def ws_plan_chart(hass, connection, msg):
-    """Return chart data, or just the capabilities used by the card editor."""
+    """Return dashboard chart data, or capabilities used by the card editors."""
+    history_hours = msg.get('history_hours')
+    if history_hours and not connection.user.is_admin:
+        connection.send_error(msg['id'], 'unauthorized', 'Administrator access is required for history.')
+        return
     coordinators = {
         key: value for key,
         value in hass.data.get(DOMAIN, {}).items() if isinstance(value, PilotCoordinator)
@@ -273,11 +281,31 @@ async def ws_plan_chart(hass, connection, msg):
         connection.send_error(msg['id'],'not_loaded','Integration is not loaded.')
         return
     selected_entry = next(entry for entry in entries if entry['entry_id'] == entry_id)
-    include_manual_controls = msg.get('include_manual_controls', False) and connection.user.is_admin
+    include_manual_controls = not history_hours and msg.get('include_manual_controls', False) and connection.user.is_admin
     room_data_keys = ('air_control', 'is_garage')
     if include_manual_controls:
         room_data_keys += ('actual_activity',)
-    rows = await coordinator.read_plan_history(48, dt_util.utcnow())
+    now = dt_util.utcnow()
+    hourly_history = None
+    if not history_hours:
+        rows = await coordinator.read_plan_history(48, now)
+    else:
+        cutoff = now.timestamp() - history_hours * 3600
+        if history_hours >= 336:
+            cutoff = cutoff // HISTORY_HOUR_SECONDS * HISTORY_HOUR_SECONDS
+            summary = await hass.async_add_executor_job(
+                coordinator.history_db.read_hourly_chart, cutoff, now.timestamp(), False,
+            )
+            hourly_history = {key: summary[key] for key in ('prices', 'outdoor')}
+            rows = summary['rows']
+        else:
+            rows = await hass.async_add_executor_job(
+                coordinator.history_db.read_chart, cutoff, None, True,
+            )
+    history_keys = ('room_id', 'time', 'activity', 'suggested_heat', 'pump_mode', 'pump_basis', 'pump_entity',
+                    'zone_id', 'zone_mode', 'zone_basis', 'zone_entity')
+    if history_hours:
+        history_keys += ('outdoor', 'price', 'heat_seconds', 'cool_seconds', 'suggested_seconds')
     def subset(value,keys):return {key: value[key] for key in keys if key in value}
     settings = coordinator.settings
     data = coordinator.data or {}
@@ -302,8 +330,9 @@ async def ws_plan_chart(hass, connection, msg):
         chart_zones[zone_id]={'plan':{'commands':[subset(command,('time','action')) for command in plan.get('commands',[])],
             'slots':[{'end':plan['slots'][-1]['end']}] if plan.get('slots') else []} if plan else None}
     connection.send_result(msg['id'],{'entry_id':entry_id,'entries':entries,
-        'cop_available':selected_entry['cop_available'],
+        'cop_available': selected_entry['cop_available'] and not history_hours,
         **({'manual_controls': coordinator.manual_controls()} if include_manual_controls else {}),
+        **({'hourly_history': hourly_history} if hourly_history is not None else {}),
         'settings':{'language':settings.get('language','en'),'house_heat_source':settings.get('house_heat_source'),
                     'rooms':[subset(room,room_keys) for room in settings.get('rooms',[])],
                     'heating_zones':[subset(zone,zone_keys) for zone in settings.get('heating_zones',[])],
@@ -311,15 +340,19 @@ async def ws_plan_chart(hass, connection, msg):
         'data':{
             'rooms':chart_rooms,
             'zones':chart_zones,
-            'heat_pump_cop': data.get('heat_pump_cop') if selected_entry['cop_available'] else None,
-            'chart_temperatures':coordinator.chart_temperatures(),
-            'temperature_history_entities':chart_history_entities(hass,coordinator),
+            **({
+                'heat_pump_cop': data.get('heat_pump_cop') if selected_entry['cop_available'] else None,
+                'chart_temperatures': coordinator.chart_temperatures(),
+                'temperature_history_entities': chart_history_entities(hass, coordinator),
+            } if not history_hours else {}),
             'weather_forecast':[subset(row,('datetime','temperature','condition')) for row in data.get('weather_forecast',[])],
-            'weather_forecast_history':[subset(row,('datetime','temperature','condition','issued')) for row in data.get('weather_forecast_history',[])],
+            **({'weather_forecast_history': [
+                subset(row, ('datetime', 'temperature', 'condition', 'issued'))
+                for row in data.get('weather_forecast_history', [])
+            ]} if not history_hours else {}),
             'price_chart':[subset(slot,('start','end','price')) for slot in data.get('price_chart',[])]
         },
-        'history':[subset(row,('room_id','time','activity','suggested_heat','pump_mode','pump_basis','pump_entity',
-                               'zone_id','zone_mode','zone_basis','zone_entity')) for row in rows]})
+        'history': [subset(row, history_keys) for row in rows]})
 
 
 @websocket_api.websocket_command({

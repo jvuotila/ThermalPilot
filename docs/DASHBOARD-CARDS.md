@@ -116,3 +116,15 @@ The card shows the current operating mode. Other badges appear when relevant,
 including active absence, seasonal fallback, missing required sources, controller
 errors, manual or scheduled heating and cooling, solar heating, and garage-door
 warnings or heating protection. Hover, focus or tap a badge to see its details.
+
+## History
+
+Add **ThermalPilot history** from the dashboard card picker. The card uses the
+same timeline as the integration's History tab. Choose an optional title and
+language, and show or hide outdoor temperature and electricity prices from the
+card editor. Rooms, zones, fireplaces and garages remain in the timeline.
+
+Use **Hide past plans** and **Period** above the chart. The dashboard remembers
+these options in the current browser independently of the integration's History
+tab. The 14-day and 30-day periods use hourly summaries. Viewing history
+requires a Home Assistant administrator, as in the integration's History tab.

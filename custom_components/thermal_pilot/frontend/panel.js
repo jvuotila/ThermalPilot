@@ -2480,9 +2480,9 @@ class ThermalPilotPanel extends HTMLElement {
   const historyStart=Math.floor(Math.min(now-this.historyHours*hourMilliseconds,published.length?midnight.getTime():now)/historyInterval)*historyInterval;
   const historyEnd=Math.ceil(Math.max(now,...published.map(slot=>slot.end))/historyInterval)*historyInterval;
   let values=published;
-  if(hourly){
+  if(hourly&&visibility.prices){
    values=hourlyChartPrices(published,this.hourlyHistory?.prices||[],historyStart,historyEnd,now);
-  }else if(history){
+  }else if(history&&visibility.prices){
    const unique=new Map();
    const rangeStart=historyStart,rangeEnd=historyEnd;
    for(const slot of published){
@@ -2594,12 +2594,12 @@ class ThermalPilotPanel extends HTMLElement {
    const label=this.t(upcoming?'Upcoming plan in displayed period:':'Actual heating in displayed period:');
    return `\n\n${label} ${durationLabel(total)}\n${timeLabel(start)} – ${timeLabel(end)}`;
   };
-  const bars=values.map(v=>{
+  const bars=visibility.prices?values.map(v=>{
    const range=hourly?` (${v.minimum.toFixed(2)}–${v.maximum.toFixed(2)} c/kWh)`:'';
    const detail=`Electricity price: ${v.price.toFixed(2)} c/kWh${range}\nStart: ${timeLabel(v.time)}\nEnd: ${timeLabel(v.end)}`;
    const barWidth=(v.end-v.time)/span*width-(hourly ? .1 : .5);
    return `<rect ${hourly?`data-hourly-price="${v.time}" `:''}${detailAttributes(detail)} x="${x(v.time)}" y="${Math.min(y(v.price),y(0))}" width="${Math.max(hourly ? .2 : 1,barWidth)}" height="${Math.max(1,Math.abs(y(0)-y(v.price)))}" rx="1" fill="${priceColor(v.price)}"></rect>`;
-  }).join('');
+  }).join(''):'';
   const maximumLabels=Math.max(2,Math.floor(width/120));
   const tickSteps=[15,30,60,120,180,360,720,1440,2880,5760,11520];
   const tickStep=(tickSteps.find(minutes=>span/(minutes*60000)<=maximumLabels)||11520)*60000;
@@ -2747,13 +2747,13 @@ class ThermalPilotPanel extends HTMLElement {
   const fireplaceLanes=renderSourceLanes(fireplaces,'Fireplaces',fireplaceStart);
   const suggestedKey='<b aria-hidden="true" style="display:inline-block;width:24px;height:10px;border-radius:2px;background:repeating-linear-gradient(135deg,#F39C12 0 4px,#f6bf65 4px 6px)"></b> Suggested heating window';
   const suggestedLegend=`<span data-suggested-heating-legend>${suggestedKey}</span>`;
-  const pastSuggestionsToggle=`<label class="history-plan-toggle"><span>Hide past plans</span><input type="checkbox" class="setting-toggle" role="switch" data-history-plan-toggle ${showPastSuggestions?'':'checked'}></label>`;
   const timelineLegend=`<foreignObject data-timeline-legend x="8" y="${roomTop-timelineLegendHeight-36}" width="${viewWidth-28}" height="${timelineLegendHeight}"><div xmlns="http://www.w3.org/1999/xhtml" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;font:13px system-ui;line-height:20px;color:var(--primary-text-color,#213547)"><span data-heating-legend><b style="color:#EC7063">■</b> ${escapeHTML(this.t('Heating'))}</span>${zones.length||rooms.some(room=>airRoom(room,this.settings)||this.info.data?.rooms?.[room.id]?.air_control||(!isGarage(room)&&this.settings.house_heat_source==='air_to_air'))?`<span data-cooling-legend><b style="color:#3498DB">■</b> ${escapeHTML(this.t("Cooling"))}</span>`:''}${suggestedLegend}</div></foreignObject>`;
   const activePrice=published.find(slot=>slot.time<=now&&now<slot.end);
   const totalPriceValue=activePrice?new Intl.NumberFormat(this.settings?.language||'en',{minimumFractionDigits:2,maximumFractionDigits:2}).format(activePrice.price):'—';
   const priceCaption=`<g data-current-total-price="${activePrice?.price??''}" role="img" aria-label="${escapeHTML(this.t('Total price')+' '+this.t('Now').toLocaleLowerCase(this.settings?.language||'en')+': '+totalPriceValue+' c/kWh')}"><text x="20" y="${compact?18:30}" style="font-size:13px;font-weight:600">${escapeHTML(this.t('Total price')+' '+this.t('Now').toLocaleLowerCase(this.settings?.language||'en'))}</text><text data-user-text x="20" y="${compact?47:62}" style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">${escapeHTML(totalPriceValue)}<tspan style="font-size:13px;font-weight:400"> c/kWh</tspan></text></g>`;
   const weather=history
-    ?this.outdoorHistoryTimeline({rows:hourly?this.hourlyHistory?.outdoor||[]:this.history||[],forecast:this.info.data?.weather_forecast||[],start,end,left,width,now,detailAttributes,hourly})
+    ?visibility.outdoor===false?{height:0,svg:''}
+      :this.outdoorHistoryTimeline({rows:hourly?this.hourlyHistory?.outdoor||[]:this.history||[],forecast:this.info.data?.weather_forecast||[],start,end,left,width,now,detailAttributes,hourly})
     :this.weatherTimeline({rows:weatherRows,start,end,left,width,now,detailAttributes});
   const cop=this.copTimeline({data:copData,start,end,left,width,now,detailAttributes});
   const chartOffset=cop.height+weather.height;
@@ -2771,7 +2771,7 @@ class ThermalPilotPanel extends HTMLElement {
 .chart-toolbar .history-period{margin-left:0}
 .history-plan-toggle{display:inline-flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;cursor:pointer}
 .history-plan-toggle .setting-toggle{flex-shrink:0;margin:0;align-self:center}
-.chart-row-background{transition:filter 120ms ease}.chart-timeline-row:hover>.chart-row-background,.chart-timeline-row:focus-within>.chart-row-background{filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--primary-text-color,#213547) 40%,transparent))}@media(prefers-reduced-motion:reduce){.chart-row-background{transition:none}}</style><section class="price-card" style="background:var(--tp-chart-card,#edf4fa);margin-bottom:24px">${heading}${history?`<div class="chart-toolbar">${pastSuggestionsToggle}${this.historyPeriodSelector()}</div>`:''}${history&&!values.length?'<p>No electricity prices are available for this period. Recorded thermostat activity is shown below.</p>':''}<div class="price-chart-viewport" style="overflow-x:auto;background:var(--tp-chart-surface,#ffffffb3);border-radius:10px;padding:12px"><svg data-range-start="${start}" data-range-end="${end}" viewBox="0 0 ${viewWidth} ${chartHeight+chartOffset}" role="${history||manualNames?'group':'img'}" aria-label="Electricity prices with heating timelines for rooms and zones" style="width:100%;min-width:0;height:${chartHeight+chartOffset}px;max-height:none;display:block"><defs><pattern id="suggested-heating-stripes" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)"><rect width="8" height="8" fill="#F39C12"/><rect width="2" height="8" fill="#f6bf65"/></pattern></defs>${cop.svg}<g transform="translate(0 ${cop.height})">${weather.svg}</g><g transform="translate(0 ${chartOffset})">${visibility.prices?`${priceCaption}${ticks}${bars}${labelRow(157+priceHeaderHeight)}`:labelRow(25)}${timelineLegend}${ordinaryRooms.length?`<text x="${manualNames?76:20}" y="${roomTop-20}" fill="var(--primary-text-color,#253f49)" style="font-size:18px;font-weight:600">${escapeHTML(this.t('Rooms'))}</text>`:''}${lanes.slice(0,ordinaryRooms.length).join('')}${zoneLanes}${fireplaceLanes}${garageHeading}${lanes.slice(ordinaryRooms.length).join('')}${now>start&&now<end?`<line x1="${x(now)}" x2="${x(now)}" y1="${top}" y2="${chartHeight-26}" stroke="var(--secondary-text-color,#526b75)" stroke-dasharray="4 4" stroke-width="1"/><text x="${x(now)}" y="${12+priceHeaderHeight}" text-anchor="middle" fill="var(--secondary-text-color,#526b75)" font-size="11">Now</text>`:''}${labelRow(chartHeight-8)}</g>${dayLines}</svg><div class="chart-tooltip" role="tooltip" hidden></div></div>${dashboard?'':`<details class="retention-help chart-help"><summary>${escapeHTML(this.t('About this chart'))}</summary><small data-chart-notes style="display:block;margin-top:10px;color:var(--secondary-text-color,#526b75)">${["All room timelines share the price chart’s time axis.",...(zones.length?["Zone rows show recorded heating and cooling only; off and standby periods stay empty. Plan adds suggested heating only for tariff-optimized zones."]:[]),...(history?["The selected period controls past history. Today and tomorrow are included when prices are published. Recorded activity is shown before now; future suggestions follow the current plan. Price gaps stay empty."]:[]),"Times align to 15-minute boundaries; wider views show fewer labels. Hover, focus or tap a price bar or heating period for details."].map(note=>escapeHTML(this.t(note))).join(' ')}</small></details>`}${dashboard?'':'</div></details>'}</section>`;
+.chart-row-background{transition:filter 120ms ease}.chart-timeline-row:hover>.chart-row-background,.chart-timeline-row:focus-within>.chart-row-background{filter:drop-shadow(0 2px 6px color-mix(in srgb,var(--primary-text-color,#213547) 40%,transparent))}@media(prefers-reduced-motion:reduce){.chart-row-background{transition:none}}</style><section class="price-card" style="background:var(--tp-chart-card,#edf4fa);margin-bottom:24px">${heading}${history?this.historyChartToolbar():''}${history&&visibility.prices&&!values.length?'<p>No electricity prices are available for this period. Recorded thermostat activity is shown below.</p>':''}<div class="price-chart-viewport" style="overflow-x:auto;background:var(--tp-chart-surface,#ffffffb3);border-radius:10px;padding:12px"><svg data-range-start="${start}" data-range-end="${end}" viewBox="0 0 ${viewWidth} ${chartHeight+chartOffset}" role="${history||manualNames?'group':'img'}" aria-label="Electricity prices with heating timelines for rooms and zones" style="width:100%;min-width:0;height:${chartHeight+chartOffset}px;max-height:none;display:block"><defs><pattern id="suggested-heating-stripes" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(45)"><rect width="8" height="8" fill="#F39C12"/><rect width="2" height="8" fill="#f6bf65"/></pattern></defs>${cop.svg}<g transform="translate(0 ${cop.height})">${weather.svg}</g><g transform="translate(0 ${chartOffset})">${visibility.prices?`${priceCaption}${ticks}${bars}${labelRow(157+priceHeaderHeight)}`:labelRow(25)}${timelineLegend}${ordinaryRooms.length?`<text x="${manualNames?76:20}" y="${roomTop-20}" fill="var(--primary-text-color,#253f49)" style="font-size:18px;font-weight:600">${escapeHTML(this.t('Rooms'))}</text>`:''}${lanes.slice(0,ordinaryRooms.length).join('')}${zoneLanes}${fireplaceLanes}${garageHeading}${lanes.slice(ordinaryRooms.length).join('')}${now>start&&now<end?`<line x1="${x(now)}" x2="${x(now)}" y1="${top}" y2="${chartHeight-26}" stroke="var(--secondary-text-color,#526b75)" stroke-dasharray="4 4" stroke-width="1"/><text x="${x(now)}" y="${12+priceHeaderHeight}" text-anchor="middle" fill="var(--secondary-text-color,#526b75)" font-size="11">Now</text>`:''}${labelRow(chartHeight-8)}</g>${dayLines}</svg><div class="chart-tooltip" role="tooltip" hidden></div></div>${dashboard&&!history?'':`<details class="retention-help chart-help"><summary>${escapeHTML(this.t('About this chart'))}</summary><small data-chart-notes style="display:block;margin-top:10px;color:var(--secondary-text-color,#526b75)">${["All room timelines share the price chart’s time axis.",...(zones.length?["Zone rows show recorded heating and cooling only; off and standby periods stay empty. Plan adds suggested heating only for tariff-optimized zones."]:[]),...(history?["The selected period controls past history. Today and tomorrow are included when prices are published. Recorded activity is shown before now; future suggestions follow the current plan. Price gaps stay empty."]:[]),"Times align to 15-minute boundaries; wider views show fewer labels. Hover, focus or tap a price bar or heating period for details."].map(note=>escapeHTML(this.t(note))).join(' ')}</small></details>`}${dashboard?'':'</div></details>'}</section>`;
   }
   mountPriceChartSizing(){
     this.priceResizeObserver?.disconnect();
@@ -3223,7 +3223,7 @@ ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div clas
   }
 
   historySectionOpen(section,defaultOpen=true){
-    const key=`thermal_pilot:${this.entry||'preview'}:history-sections`;
+    const key=`${this.historyPreferenceScope()}:history-sections`;
     if(this.historySectionStorageKey!==key){
       this.historySectionStorageKey=key;this.historySectionState={};
       try{const saved=JSON.parse(globalThis.localStorage?.getItem(key)||'{}');this.historySectionState=Object.fromEntries(Object.entries(saved||{}).filter(([,value])=>typeof value==='boolean'));}catch(error){}
@@ -3289,8 +3289,9 @@ ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div clas
     const number=(value,digits)=>value!==null&&value!==undefined&&Number.isFinite(Number(value))?escapeHTML(new Intl.NumberFormat(language,{minimumFractionDigits:digits,maximumFractionDigits:digits}).format(Number(value))):'—';
     return `<section class="season-archives"><details class="observation-accordion" data-history-section="season" ${this.historySectionOpen('season')?'open':''}><summary><h2>${escapeHTML(title)}</h2></summary><div class="observation-content"><p>${escapeHTML(this.t('Modelled cooling: 20°C indoors · −10°C outdoors · heating off'))}</p>${rows.length?`<div class="scroll"><table><thead><tr>${[['room','Room',''],['observations','Observations',''],['drop_6h','6-hour loss',''],['hours_per_degree','1°C drop',''],['speed','Cooling speed','']].map(([key,label,unit],index)=>`<th scope="col"${index>0&&index<4?' class="archive-numeric"':''} aria-sort="${sort.key===key?(sort.direction===1?'ascending':'descending'):'none'}"><button type="button" class="retention-sort" data-archive-sort="${key}"><span>${escapeHTML(this.t(label))}${unit}</span> <span aria-hidden="true">${sort.key===key?(sort.direction===1?'↑':'↓'):'↕\uFE0E'}</span></button></th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr${room(row)?.is_garage?' class="garage-archive-row"':''}><td data-user-text>${escapeHTML(room(row)?.name||row.room_id)}</td><td class="archive-numeric">${observations(row.statistics?.samples)}</td><td class="archive-numeric">${retention.get(row).drop_6h!=null?`<span class="retention-bar" aria-hidden="true"><i style="width:${100*retention.get(row).drop_6h/max}%"></i></span>`:''}${number(retention.get(row).drop_6h,2)}${retention.get(row).drop_6h!=null?' °C':''}</td><td class="archive-numeric">${number(retention.get(row).hours_per_degree,1)}${retention.get(row).hours_per_degree!=null?' '+escapeHTML(this.t('hours')):''}</td><td>${badge(row)}</td></tr>`).join('')}</tbody></table></div>`:`<p>${escapeHTML(this.t('No completed heating season yet.'))}</p>`}</div></details></section>`;
   }
+  historyPreferenceScope(){return `thermal_pilot:${this.entry||'preview'}`;}
   restoreHistoryPeriod(){
-    const key=`thermal_pilot:${this.entry||'preview'}:history-period`;
+    const key=`${this.historyPreferenceScope()}:history-period`;
     if(this.historyPeriodStorageKey===key)return;
     this.historyPeriodStorageKey=key;this.historyHours=48;
     try{const hours=Number(globalThis.localStorage?.getItem(key));if(historyPeriods.some(([value])=>value===hours))this.historyHours=hours;}catch(error){}
@@ -3302,6 +3303,10 @@ ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div clas
     try{globalThis.localStorage?.setItem(this.historyPeriodStorageKey,String(hours));}catch(error){}
     this.shadowRoot.querySelectorAll('[data-history-period]').forEach(select=>select.value=String(hours));
     await this.loadHistory();
+  }
+  historyChartToolbar(){
+    const showPast=this.historySectionOpen('chart:suggested-heating');
+    return `<div class="chart-toolbar"><label class="history-plan-toggle"><span>${escapeHTML(this.t('Hide past plans'))}</span><input type="checkbox" class="setting-toggle" role="switch" data-history-plan-toggle ${showPast?'':'checked'}></label>${this.historyPeriodSelector()}</div>`;
   }
   historyPeriodSelector(roomId=null){
     return `<label class="history-period">${escapeHTML(this.t('Period'))}<select id="${roomId===null?'history-hours':'room-history-hours-'+escapeHTML(roomId)}" data-history-period>${historyPeriods.map(([hours,label])=>`<option value="${hours}" ${hours===this.historyHours?'selected':''}>${escapeHTML(this.t(label))}</option>`).join('')}</select></label>`;

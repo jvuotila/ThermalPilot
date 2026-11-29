@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Geplande verwarming actief",
     "Solar electricity heating": "Verwarming met zonnestroom",
     "Garage door open: heating paused": "Garagedeur open: verwarming gepauzeerd",
+    "The history card requires a Home Assistant administrator.": "De geschiedeniskaart vereist beheerdersrechten in Home Assistant.",
     "The status card requires a Home Assistant administrator.": "De statuskaart vereist beheerdersrechten in Home Assistant.",
     "Schedule": "Inplannen",
     "Target date and time": "Doeldatum en -tijd",

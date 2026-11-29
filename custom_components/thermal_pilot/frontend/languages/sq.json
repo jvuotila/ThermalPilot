@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Ngrohja e planifikuar është në punë",
     "Solar electricity heating": "Ngrohje me energji elektrike diellore",
     "Garage door open: heating paused": "Dera e garazhit është e hapur: ngrohja është pezulluar",
+    "The history card requires a Home Assistant administrator.": "Kartela e historikut kërkon të drejta administratori në Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Kartela e gjendjes kërkon të drejta administratori në Home Assistant.",
     "Schedule": "Planifiko",
     "Target date and time": "Data dhe ora e synuar",

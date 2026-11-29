@@ -11,6 +11,7 @@
     "Manual heating and cooling in progress": "Manuaalinen lämmitys ja jäähdytys käynnissä",
     "Scheduled heating in progress": "Ajastettu lämmitys käynnissä",
     "Solar electricity heating": "Aurinkosähköllä lämmitys",
+    "The history card requires a Home Assistant administrator.": "Historiakortti edellyttää Home Assistantin järjestelmänvalvojan oikeuksia.",
     "The status card requires a Home Assistant administrator.": "Tilakortti edellyttää Home Assistantin järjestelmänvalvojan oikeuksia.",
     "Schedule": "Ajasta",
     "Target date and time": "Tavoiteaika",

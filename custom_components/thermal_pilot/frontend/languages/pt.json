@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Aquecimento agendado em curso",
     "Solar electricity heating": "Aquecimento com eletricidade solar",
     "Garage door open: heating paused": "Portão da garagem aberto: aquecimento em pausa",
+    "The history card requires a Home Assistant administrator.": "O cartão de histórico requer permissões de administrador no Home Assistant.",
     "The status card requires a Home Assistant administrator.": "O cartão de estado requer permissões de administrador no Home Assistant.",
     "Schedule": "Agendar",
     "Target date and time": "Data e hora desejadas",

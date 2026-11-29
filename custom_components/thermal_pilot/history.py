@@ -390,13 +390,15 @@ class HistoryDatabase:
         return self._read_observations(cutoff, cutoff)
 
     def read_chart(
-        self, cutoff: float, forecast_cutoff: float | None = None,
+        self, cutoff: float, forecast_cutoff: float | None = None, include_prices: bool = False,
     ) -> list[dict[str, Any]]:
         """Return the chart fields, matching forecasts only for the room charts."""
         fields = (
             'room_id', 'time', 'activity', 'suggested_heat', 'pump_mode', 'pump_basis', 'pump_entity',
             'zone_id', 'zone_mode', 'zone_basis', 'zone_entity', 'outdoor', 'water',
         )
+        if include_prices and forecast_cutoff is None:
+            fields += ('price',)
         if forecast_cutoff is not None:
             # A forecast due just before the room chart starts can still match
             # an observation inside it.
@@ -407,7 +409,7 @@ class HistoryDatabase:
         rows = self._read_observations(cutoff, forecast_cutoff)
         return [{key: row[key] for key in fields if key in row} for row in rows]
 
-    def read_hourly_chart(self, cutoff: float, now: float) -> dict:
+    def read_hourly_chart(self, cutoff: float, now: float, include_room_temperatures: bool = True) -> dict:
         """Summarize long history on the server without materializing raw rows."""
         rows = {}
         temperatures = defaultdict(HourlyValues)
@@ -440,7 +442,7 @@ class HistoryDatabase:
                         continue
 
                     hour = _hour_start(time)
-                    if (value := observed.get('temperature')) is not None:
+                    if include_room_temperatures and (value := observed.get('temperature')) is not None:
                         temperatures[identity, hour].add(value)
                     # Shared readings appear in multiple room rows. Count each
                     # market quarter and each outdoor sample only once.

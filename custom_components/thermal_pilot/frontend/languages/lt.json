@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Vyksta suplanuotas šildymas",
     "Solar electricity heating": "Šildymas saulės elektra",
     "Garage door open: heating paused": "Garažo vartai atidaryti: šildymas pristabdytas",
+    "The history card requires a Home Assistant administrator.": "Istorijos kortelei reikalingos Home Assistant administratoriaus teisės.",
     "The status card requires a Home Assistant administrator.": "Būsenos kortelei reikalingos Home Assistant administratoriaus teisės.",
     "Schedule": "Suplanuoti",
     "Target date and time": "Tikslinė data ir laikas",

@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Zakazano grijanje je u tijeku",
     "Solar electricity heating": "Grijanje solarnom električnom energijom",
     "Garage door open: heating paused": "Garažna vrata otvorena: grijanje je pauzirano",
+    "The history card requires a Home Assistant administrator.": "Kartica povijesti zahtijeva administratorske ovlasti u Home Assistantu.",
     "The status card requires a Home Assistant administrator.": "Kartica stanja zahtijeva administratorske ovlasti u Home Assistantu.",
     "Schedule": "Zakaži",
     "Target date and time": "Ciljni datum i vrijeme",

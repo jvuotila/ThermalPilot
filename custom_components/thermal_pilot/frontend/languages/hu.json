@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Ütemezett fűtés folyamatban",
     "Solar electricity heating": "Fűtés napenergiából termelt árammal",
     "Garage door open: heating paused": "A garázsajtó nyitva van: a fűtés szünetel",
+    "The history card requires a Home Assistant administrator.": "Az előzménykártyához Home Assistant-rendszergazdai jogosultság szükséges.",
     "The status card requires a Home Assistant administrator.": "Az állapotkártyához Home Assistant-rendszergazdai jogosultság szükséges.",
     "Schedule": "Ütemezés",
     "Target date and time": "Céldátum és időpont",

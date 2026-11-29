@@ -1,0 +1,280 @@
+await import(new URL(`./panel.js${new URL(import.meta.url).search}`, import.meta.url));
+
+const cardType = 'thermal-pilot-history-card';
+const Panel = customElements.get('thermal-pilot-panel');
+const localization = globalThis.__thermalPilotLocalization;
+const escapeText = value => String(value).replace(/[&<>"']/g, char => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[char]));
+const toggles = {show_outdoor: 'Outdoor temperature', show_prices: 'Show electricity prices'};
+
+function validateConfig(config) {
+  if (config.title !== undefined && typeof config.title !== 'string') throw Error('title must be text.');
+  if (config.entry_id !== undefined && typeof config.entry_id !== 'string') throw Error('entry_id must be text.');
+  for (const key of Object.keys(toggles)) {
+    if (config[key] !== undefined && typeof config[key] !== 'boolean') throw Error(key + ' must be a boolean.');
+  }
+  localization.validateCardLanguage(config.language);
+  return {...config};
+}
+
+const style = `
+  :host{display:block;align-self:start;min-width:0;color:var(--primary-text-color,#213547);font:14px system-ui}
+  *{box-sizing:border-box}
+  ha-card{display:block}
+  .card-header{
+    color:var(--ha-card-header-color,var(--primary-text-color,#213547));text-align:var(--ha-stack-title-text-align,start);
+    font-family:var(--ha-card-header-font-family,inherit);font-size:var(--ha-card-header-font-size,var(--ha-font-size-2xl,24px));
+    font-weight:var(--ha-font-weight-normal,400);line-height:var(--ha-line-height-condensed,1.2);
+    letter-spacing:-.012em;margin:0;padding:24px 16px 12px;overflow-wrap:anywhere
+  }
+  .price-card{padding:12px;margin:0!important;border-radius:inherit}
+  .price-chart-viewport svg text{font-family:system-ui}
+  .chart-toolbar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px 20px;margin:12px 0}
+  .history-period,.history-plan-toggle{display:inline-flex;align-items:center;gap:8px}
+  .history-period select{min-width:125px;margin:0;padding:8px 12px;border:1px solid var(--divider-color,#a1b9c6);
+    border-radius:6px;background:var(--card-background-color,#fff);color:inherit;font:inherit}
+  .history-plan-toggle{cursor:pointer}
+  .setting-toggle{appearance:none;-webkit-appearance:none;flex:none;width:44px;height:26px;padding:2px;
+    margin:0;border:0;border-radius:13px;background:var(--disabled-color,#87949b);cursor:pointer}
+  .setting-toggle::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003}
+  .setting-toggle:checked{background:var(--primary-color,#087c85)}
+  .setting-toggle:checked::before{transform:translateX(18px)}
+  :is(.setting-toggle,select,summary):focus-visible{outline:2px solid var(--primary-color,#087c85);outline-offset:3px}
+  .chart-help{margin-top:16px}
+  .chart-help summary{color:var(--primary-color,#087c85);cursor:pointer}
+  .chart-tooltip{position:fixed;z-index:10000;pointer-events:none;max-width:min(340px,calc(100vw - 16px));
+    padding:12px 14px;border-radius:8px;background:var(--primary-text-color,#213547);color:var(--card-background-color,#fff);
+    white-space:pre-line;line-height:1.5;box-shadow:0 4px 16px #0003}
+  .chart-tooltip[hidden]{display:none}
+  .message{padding:0 12px 12px;color:var(--secondary-text-color,#526b75)}
+`;
+
+class HistoryChartCard extends Panel {
+  constructor() {
+    super();
+    this.tab = 'history';
+    this.config = {};
+    this.settings = {language: 'en'};
+  }
+
+  static getStubConfig() { return {}; }
+  static getConfigElement() { return document.createElement(cardType + '-editor'); }
+
+  setConfig(config) {
+    const next = validateConfig(config);
+    const entryChanged = next.entry_id !== this.config.entry_id;
+    this.config = next;
+    if (entryChanged) {
+      this.clearHistory();
+      this.restoreHistoryPeriod();
+      this.loadHistory();
+    }
+    this.render();
+  }
+
+  set hass(value) {
+    const previous = this._hass;
+    this._hass = value;
+    this.style.setProperty('color-scheme', value?.themes?.darkMode ? 'dark' : 'light');
+    if (previous?.connection !== value?.connection || previous?.user?.is_admin !== value?.user?.is_admin) {
+      this.clearHistory();
+      this.loadHistory();
+      this.render();
+    } else if (previous?.language !== value?.language && !this.info?.settings) {
+      this.render();
+    }
+  }
+
+  connectedCallback() {
+    this.connected = true;
+    this.restoreHistoryPeriod();
+    this.loadHistory();
+    this.timer = setInterval(() => this.loadHistory(), 60000);
+  }
+
+  disconnectedCallback() {
+    this.connected = false;
+    this.request = null;
+    clearInterval(this.timer);
+    this.priceResizeObserver?.disconnect();
+  }
+
+  clearHistory() {
+    this.request = null;
+    this.info = null;
+    this.history = null;
+    this.hourlyHistory = null;
+    this.historyError = false;
+  }
+
+  getCardSize() { return Math.max(4, Math.ceil((this._chartHeight || 400) / 50)); }
+  getGridOptions() { return {columns: 12, min_columns: 6, rows: 'auto'}; }
+  get entry() { return this.info?.entry_id; }
+
+  historyPreferenceScope() {
+    return `thermal_pilot:history-card:${this.config.entry_id || 'default'}`;
+  }
+
+  chartVisibility() {
+    return {outdoor: this.config.show_outdoor !== false, prices: this.config.show_prices !== false};
+  }
+
+  priceChart() { return super.priceChart(true, true); }
+
+  async loadHistory() {
+    if (!this.connected || !this._hass?.user?.is_admin || !this._hass.callWS) return;
+    const hours = this.historyHours;
+    if (this.request?.hours === hours) return;
+    const request = {hours};
+    this.request = request;
+    const showLoading = !this.hasHistoryForPeriod() || this.historyError;
+    this.historyError = false;
+    if (showLoading) this.render();
+    try {
+      const result = await this._hass.callWS({
+        type: 'thermal_pilot/plan_chart', history_hours: hours,
+        ...(this.config.entry_id ? {entry_id: this.config.entry_id} : {}),
+      });
+      if (this.request !== request) return;
+      this.info = result;
+      this.history = result.history ?? null;
+      this.hourlyHistory = result.hourly_history ?? null;
+      this.historyLoadedHours = hours;
+    } catch {
+      if (this.request === request) this.historyError = true;
+    } finally {
+      if (this.request === request) {
+        this.request = null;
+        this.render();
+      }
+    }
+  }
+
+  render() {
+    this.priceResizeObserver?.disconnect();
+    this.restoreHistoryPeriod();
+    const language = localization.resolveCardLanguage(this.config.language, this.info?.settings?.language, this._hass?.language);
+    this.settings = {...this.info?.settings, language};
+    localization.watch(this, language);
+    const t = key => escapeText(localization.cardText(key, language));
+    const title = this.config.title?.trim();
+    const ready = this.hasHistoryForPeriod();
+    let message = '';
+    if (this._hass && !this._hass.user?.is_admin) message = t('The history card requires a Home Assistant administrator.');
+    else if (this.historyError) message = t(ready ? 'Could not refresh history. Showing previously loaded data.' : 'Unable to load history.');
+    else if (this.info?.requires_selection) message = t('Choose a ThermalPilot integration in the card settings.');
+    else if (this.info && !this.info.entries?.length) message = t('ThermalPilot is not loaded.');
+    else if (!ready) message = t('Loading history…');
+    const focused = this.shadowRoot.activeElement;
+    const focusSelector = focused?.matches('[data-history-plan-toggle]') ? '[data-history-plan-toggle]'
+      : focused?.matches('[data-history-period]') ? '[data-history-period]' : null;
+    const previousHelp = this.shadowRoot.querySelector('details.chart-help');
+    this.shadowRoot.innerHTML = `<style>${style}</style><ha-card>
+      ${title ? `<h1 class="card-header" data-user-text>${escapeText(title)}</h1>` : ''}
+      ${ready ? this.priceChart() : `<section class="price-card">${this.historyChartToolbar()}</section>`}
+      ${message ? `<div class="message" role="status" data-user-text>${message}</div>` : ''}
+    </ha-card>`;
+    this.shadowRoot.querySelector('[data-history-plan-toggle]')?.addEventListener('change', event =>
+      this.setPastHeatingSuggestions(!event.target.checked));
+    this.shadowRoot.querySelector('[data-history-period]')?.addEventListener('change', event =>
+      this.setHistoryPeriod(event.target.value));
+    const help = this.shadowRoot.querySelector('details.chart-help');
+    if (help && previousHelp?.open) help.open = true;
+    if (ready) {
+      this.translateRoot(this.shadowRoot);
+      this.mountPriceChartSizing();
+      const svg = this.shadowRoot.querySelector('svg[data-range-start]');
+      this._chartHeight = svg?.getBoundingClientRect?.().height || 400;
+    }
+    if (focusSelector) this.shadowRoot.querySelector(focusSelector)?.focus({preventScroll: true});
+  }
+}
+
+class HistoryChartEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({mode: 'open'});
+    this.entries = [];
+    this.shadowRoot.innerHTML = '<style>:host,ha-form{display:block}:host{padding-block-end:8px}</style><ha-form></ha-form>';
+    this.form = this.shadowRoot.querySelector('ha-form');
+    this.form.addEventListener('value-changed', event => {
+      event.stopPropagation();
+      const value = event.detail.value;
+      this.config = {...this.config, ...value, language: value.language || 'auto', entry_id: value.entry_id || ''};
+      this.form.data = this.formData();
+      this.dispatchEvent(new CustomEvent('config-changed', {
+        detail: {config: this.config}, bubbles: true, composed: true,
+      }));
+      this.render();
+    });
+  }
+
+  setConfig(config) {
+    this.config = validateConfig(config);
+    this.render();
+  }
+
+  set hass(value) {
+    const previous = this.ha;
+    this.ha = value;
+    this.form.hass = value;
+    if (previous?.language !== value?.language) this.render();
+    if (!value?.callWS || (this.metadataRequest && previous?.connection === value.connection)) return;
+    const request = value.callWS({type: 'thermal_pilot/plan_chart', metadata_only: true});
+    this.metadataRequest = request;
+    request.then(result => {
+      if (this.metadataRequest !== request) return;
+      this.entries = result.entries || [];
+      this.render();
+    }).catch(() => {
+      if (this.metadataRequest === request) this.metadataRequest = null;
+    });
+  }
+
+  formData() {
+    return {title: this.config.title || '', language: this.config.language || 'auto',
+      entry_id: this.config.entry_id || '', show_outdoor: this.config.show_outdoor !== false,
+      show_prices: this.config.show_prices !== false};
+  }
+
+  render() {
+    if (!this.config) return;
+    const entry = this.entries.find(item => item.entry_id === this.config.entry_id) ||
+      (this.entries.length === 1 ? this.entries[0] : null);
+    const language = localization.resolveCardLanguage(this.config.language, entry?.language, this.ha?.language);
+    localization.watch(this, language);
+    const t = key => localization.cardText(key, language);
+    const data = this.formData();
+    if (Object.keys(data).some(key => this.form.data?.[key] !== data[key])) this.form.data = data;
+    const schemaState = JSON.stringify([language, localization.ready(language), this.entries]);
+    if (this.schemaState === schemaState) return;
+    this.schemaState = schemaState;
+    const options = Object.entries(localization.languageNames).sort((a, b) => a[1].localeCompare(b[1], 'en'))
+      .map(([value, label]) => ({value, label}));
+    this.form.schema = [
+      {name: 'title', selector: {text: {}}},
+      ...(this.entries.length > 1 ? [{name: 'entry_id', selector: {select: {mode: 'dropdown', options: [
+        {value: '', label: t('Automatic (single integration)')},
+        ...this.entries.map(item => ({value: item.entry_id, label: item.title})),
+      ]}}}] : []),
+      {name: 'language', selector: {select: {mode: 'dropdown', options: [
+        {value: 'auto', label: t('Use integration language')}, ...options,
+      ]}}},
+      ...Object.keys(toggles).map(name => ({name, selector: {boolean: {}}})),
+    ];
+    const labels = {title: 'Title (optional)', entry_id: 'Integration', language: 'Language', ...toggles};
+    this.form.computeLabel = field => t(labels[field.name]);
+  }
+}
+
+if (!customElements.get(cardType)) customElements.define(cardType, HistoryChartCard);
+if (!customElements.get(cardType + '-editor')) customElements.define(cardType + '-editor', HistoryChartEditor);
+globalThis.customCards ??= [];
+if (!globalThis.customCards.some(card => card.type === cardType)) {
+  globalThis.customCards.push({
+    type: cardType, name: 'ThermalPilot history',
+    description: 'Heating and cooling history, outdoor temperature, and electricity prices.',
+    preview: true,
+  });
+}

@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Ajastatud kütmine käib",
     "Solar electricity heating": "Kütmine päikeseelektriga",
     "Garage door open: heating paused": "Garaažiuks on lahti: küte on peatatud",
+    "The history card requires a Home Assistant administrator.": "Ajalookaart nõuab Home Assistanti administraatori õigusi.",
     "The status card requires a Home Assistant administrator.": "Oleku kaart nõuab Home Assistanti administraatori õigusi.",
     "Schedule": "Ajasta",
     "Target date and time": "Sihtkuupäev ja -kellaaeg",

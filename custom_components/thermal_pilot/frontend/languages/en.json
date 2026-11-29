@@ -11,6 +11,7 @@
     "Manual heating and cooling in progress": "Manual heating and cooling in progress",
     "Scheduled heating in progress": "Scheduled heating in progress",
     "Solar electricity heating": "Solar electricity heating",
+    "The history card requires a Home Assistant administrator.": "The history card requires a Home Assistant administrator.",
     "The status card requires a Home Assistant administrator.": "The status card requires a Home Assistant administrator.",
     "Schedule": "Schedule",
     "Target date and time": "Target date and time",

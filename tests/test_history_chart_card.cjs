@@ -1,0 +1,170 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const vm = require('node:vm');
+const {readFrontendSource} = require('./frontend_source.cjs');
+
+const elements = new Map(), preferences = new Map();
+const now = Date.now();
+class ChartDate extends Date { static now() { return now; } }
+class Element {
+  style = {setProperty() {}};
+  attachShadow() {
+    const form = {addEventListener(type, handler) { this[type] = handler; }};
+    this.shadowRoot = {
+      querySelector: selector => selector === 'ha-form' ? form : null,
+      querySelectorAll: () => [],
+    };
+  }
+  dispatchEvent(event) { this.onConfig?.(event.detail.config); }
+}
+const context = vm.createContext({
+  HTMLElement: Element, console, Date: ChartDate,
+  CustomEvent: class { constructor(type, options) { Object.assign(this, options); }},
+  customElements: {get: tag => elements.get(tag), define: (tag, ctor) => elements.set(tag, ctor)},
+  localStorage: {getItem: key => preferences.get(key), setItem: (key, value) => preferences.set(key, value)},
+  setInterval: () => 42, clearInterval() {},
+});
+const base = path.join(__dirname, '../custom_components/thermal_pilot/frontend');
+for (const file of ['panel.js','history-chart-card.js']) {
+  vm.runInContext(readFrontendSource(path.join(base, file)), context);
+}
+const Card = elements.get('thermal-pilot-history-card');
+const Editor = elements.get('thermal-pilot-history-card-editor');
+const Panel = elements.get('thermal-pilot-panel');
+const iso = value => new Date(value).toISOString();
+const futureStart = Math.floor(now/900000)*900000 + 900000;
+const past = Math.floor(now/3600000)*3600 - 3600;
+const entries = [{entry_id: 'home', title: 'Home', language: 'en'}];
+const response = {
+  entry_id: 'home', entries,
+  settings: {
+    language: 'en',
+    rooms: [{id: 'room', name: 'Kitchen'}, {id: 'garage', name: 'Garage', is_garage: true}],
+    heating_zones: [{id: 'pump', name: 'Air pump', source_type: 'air_to_air'}],
+    fireplaces: [{id: 'stove', name: 'Living room stove'}],
+  },
+  data: {
+    price_chart: [{start: iso(futureStart), end: iso(futureStart + 3600000), price: 15}],
+    rooms: {room: {plan: {commands: [{time: iso(futureStart), action: 'raise'}]}}},
+    weather_forecast: [{datetime: iso(futureStart), temperature: -2}],
+  },
+  history: [
+    {room_id: 'room', time: past, price: 12, outdoor: -4, activity: 1, suggested_heat: true},
+    {room_id: 'room', time: past + 300, outdoor: -3, activity: 0, suggested_heat: false},
+    {zone_id: 'stove', time: past, zone_mode: 'heat'},
+    {zone_id: 'pump', time: past, zone_mode: 'cool'},
+  ],
+};
+const hourly = {
+  ...response,
+  history: [{room_id: 'room', time: past, heat_seconds: 600, suggested_seconds: 1200}],
+  hourly_history: {
+    outdoor: [{time: past, outdoor: -3, outdoor_min: -4, outdoor_max: -2}],
+    prices: [{time: past, price: 14, price_min: 12, price_max: 16}],
+  },
+};
+const turn = () => new Promise(setImmediate);
+
+(async () => {
+  const requests = [];
+  const card = new Card();
+  card.setConfig({title: 'Heating <history>'});
+  let pending;
+  const hass = {user: {is_admin: true}, connection: {}, callWS: async request => {
+    requests.push(request);
+    if (request.metadata_only) return {entries};
+    if (pending) return pending(request);
+    return request.history_hours >= 336 ? hourly : response;
+  }};
+  card.hass = hass;
+  card.connectedCallback();
+  const html = () => card.shadowRoot.innerHTML;
+  assert.match(html(), /data-history-plan-toggle[\s\S]*data-history-period/);
+  await turn();
+  assert.equal(requests[0].history_hours, 48);
+  assert.match(html(), /Heating &lt;history&gt;/);
+  assert.match(html(), /class="chart-toolbar"[\s\S]*data-history-plan-toggle[\s\S]*data-history-period[\s\S]*data-outdoor-history/);
+  assert.match(html(), /data-current-total-price/);
+  for (const name of ['Kitchen','Air pump','Living room stove','Garage']) assert.ok(html().includes(name));
+  assert.match(html(), /class="retention-help chart-help"/);
+  assert.match(html(), /data-zone-period="heat"/);
+  assert.match(html(), /data-zone-period="cool"/);
+  assert.doesNotMatch(html(), /data-manual-id/);
+  const panel = new Panel();
+  panel.info = response;
+  panel.settings = response.settings;
+  panel.history = response.history;
+  panel.historyHours = card.historyHours;
+  assert.equal(html().split('<svg data-range-start')[1].split('</svg>')[0],
+    panel.priceChart(true).split('<svg data-range-start')[1].split('</svg>')[0]);
+
+  card.setConfig({show_outdoor: false});
+  assert.doesNotMatch(html(), /data-outdoor-history/);
+  assert.match(html(), /data-current-total-price/);
+  card.setConfig({show_prices: false});
+  assert.match(html(), /data-outdoor-history/);
+  assert.doesNotMatch(html(), /data-current-total-price/);
+  card.setConfig({show_outdoor: false, show_prices: false, language: 'fi'});
+  assert.doesNotMatch(html(), /data-outdoor-history|data-current-total-price|No electricity prices are available for this period/);
+  assert.match(html(), /Piilota aiemmat suunnitelmat/);
+  assert.match(html(), /Ajanjakso/);
+  for (const name of ['Kitchen','Air pump','Living room stove','Garage']) assert.ok(html().includes(name));
+  card.setPastHeatingSuggestions(false);
+  card.render();
+  assert.match(html(), /data-history-plan-toggle checked/);
+  assert.match(html(), /fill="url\(#suggested-heating-stripes\)"/);
+  const planMarks = markup => [...markup.matchAll(/fill="url\(#suggested-heating-stripes\)"/g)].length;
+  const futurePlanMarks = planMarks(html());
+  card.setPastHeatingSuggestions(true);
+  card.render();
+  assert.ok(planMarks(html()) > futurePlanMarks);
+  card.setPastHeatingSuggestions(false);
+  card.render();
+  const restored = new Card();
+  restored.setConfig({});
+  assert.match(restored.shadowRoot.innerHTML, /data-history-plan-toggle checked/);
+
+  let finishOld;
+  const older = new Promise(resolve => { finishOld = resolve; });
+  pending = request => request.history_hours === 336 ? older : hourly;
+  const staleLoad = card.setHistoryPeriod(336);
+  await card.setHistoryPeriod(720);
+  finishOld(response);
+  await staleLoad;
+  assert.equal(card.historyLoadedHours, 720);
+  assert.deepEqual(requests.slice(-2).map(req => req.history_hours), [336, 720]);
+  assert.match(html(), /data-hourly-activity/);
+  const restoredPeriod = new Card();
+  restoredPeriod.setConfig({});
+  assert.equal(restoredPeriod.historyHours, 720);
+  assert.throws(() => card.setConfig({show_prices: 'no'}), /must be a boolean/);
+  assert.throws(() => card.setConfig({language: 'wrong'}), /Invalid card language/);
+
+  card.setConfig({language: 'en'});
+  const requestCount = requests.length;
+  card.hass = {...hass, user: {is_admin: false}, language: 'en'};
+  await card.loadHistory();
+  assert.equal(requests.length, requestCount);
+  assert.match(html(), /requires a Home Assistant administrator/);
+  assert.match(html(), /data-history-plan-toggle[\s\S]*data-history-period/);
+  assert.doesNotMatch(html(), /data-zone-period/);
+  card.disconnectedCallback();
+
+  const editor = new Editor();
+  editor.setConfig({});
+  editor.hass = hass;
+  await turn();
+  const fields = editor.form.schema;
+  assert.deepEqual(Array.from(fields, field => field.name), ['title','language','show_outdoor','show_prices']);
+  assert.ok(fields.find(field => field.name === 'show_outdoor').selector.boolean);
+  assert.ok(fields.find(field => field.name === 'show_prices').selector.boolean);
+  assert.equal(fields.find(field => field.name === 'language').selector.select.options.length, 26);
+  editor.onConfig = config => editor.setConfig(config);
+  editor.form['value-changed']({stopPropagation() {}, detail: {
+    value: {title: 'History', language: 'fi', show_outdoor: false, show_prices: false},
+  }});
+  assert.equal(editor.form.data.show_outdoor, false);
+  assert.equal(editor.form.data.show_prices, false);
+  assert.equal(editor.form.computeLabel({name: 'show_outdoor'}), 'Ulkolämpötila');
+  console.log('History card passed: identical timeline, switches, toolbar, hourly periods, stale requests, permissions and editor.');
+})().catch(error => { console.error(error); process.exitCode = 1; });

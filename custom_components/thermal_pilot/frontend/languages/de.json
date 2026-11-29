@@ -14,6 +14,7 @@
     "Scheduled heating in progress": "Geplantes Heizen läuft",
     "Solar electricity heating": "Heizen mit Solarstrom",
     "Garage door open: heating paused": "Garagentor offen: Heizung pausiert",
+    "The history card requires a Home Assistant administrator.": "Die Verlaufskarte erfordert Administratorrechte in Home Assistant.",
     "The status card requires a Home Assistant administrator.": "Die Statuskarte erfordert Administratorrechte in Home Assistant.",
     "Schedule": "Planen",
     "Target date and time": "Zieldatum und Uhrzeit",
