@@ -86,7 +86,8 @@ const turn = () => new Promise(setImmediate);
   assert.match(html(), /class="chart-toolbar"[\s\S]*data-history-plan-toggle[\s\S]*data-history-period[\s\S]*data-outdoor-history/);
   assert.match(html(), /data-current-total-price/);
   for (const name of ['Kitchen','Air pump','Living room stove','Garage']) assert.ok(html().includes(name));
-  assert.match(html(), /class="retention-help chart-help"/);
+  assert.doesNotMatch(html(), /class="retention-help chart-help"/);
+  assert.match(html(), /:host \.price-card\s*\{\s*--tp-chart-card:transparent;\s*--tp-chart-surface:transparent;/);
   assert.match(html(), /data-zone-period="heat"/);
   assert.match(html(), /data-zone-period="cool"/);
   assert.doesNotMatch(html(), /data-manual-id/);
@@ -95,6 +96,7 @@ const turn = () => new Promise(setImmediate);
   panel.settings = response.settings;
   panel.history = response.history;
   panel.historyHours = card.historyHours;
+  assert.match(panel.priceChart(true), /class="retention-help chart-help"/);
   assert.equal(html().split('<svg data-range-start')[1].split('</svg>')[0],
     panel.priceChart(true).split('<svg data-range-start')[1].split('</svg>')[0]);
 

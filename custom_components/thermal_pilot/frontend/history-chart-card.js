@@ -28,7 +28,11 @@ const style = `
     font-weight:var(--ha-font-weight-normal,400);line-height:var(--ha-line-height-condensed,1.2);
     letter-spacing:-.012em;margin:0;padding:24px 16px 12px;overflow-wrap:anywhere
   }
-  .price-card{padding:12px;margin:0!important;border-radius:inherit}
+  :host .price-card{
+    --tp-chart-card:transparent;
+    --tp-chart-surface:transparent;
+    padding:12px;margin:0!important;border-radius:inherit
+  }
   .price-chart-viewport svg text{font-family:system-ui}
   .chart-toolbar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px 20px;margin:12px 0}
   .history-period,.history-plan-toggle{display:inline-flex;align-items:center;gap:8px}
@@ -40,9 +44,7 @@ const style = `
   .setting-toggle::before{content:"";display:block;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003}
   .setting-toggle:checked{background:var(--primary-color,#087c85)}
   .setting-toggle:checked::before{transform:translateX(18px)}
-  :is(.setting-toggle,select,summary):focus-visible{outline:2px solid var(--primary-color,#087c85);outline-offset:3px}
-  .chart-help{margin-top:16px}
-  .chart-help summary{color:var(--primary-color,#087c85);cursor:pointer}
+  :is(.setting-toggle,select):focus-visible{outline:2px solid var(--primary-color,#087c85);outline-offset:3px}
   .chart-tooltip{position:fixed;z-index:10000;pointer-events:none;max-width:min(340px,calc(100vw - 16px));
     padding:12px 14px;border-radius:8px;background:var(--primary-text-color,#213547);color:var(--card-background-color,#fff);
     white-space:pre-line;line-height:1.5;box-shadow:0 4px 16px #0003}
@@ -169,7 +171,6 @@ class HistoryChartCard extends Panel {
     const focused = this.shadowRoot.activeElement;
     const focusSelector = focused?.matches('[data-history-plan-toggle]') ? '[data-history-plan-toggle]'
       : focused?.matches('[data-history-period]') ? '[data-history-period]' : null;
-    const previousHelp = this.shadowRoot.querySelector('details.chart-help');
     this.shadowRoot.innerHTML = `<style>${style}</style><ha-card>
       ${title ? `<h1 class="card-header" data-user-text>${escapeText(title)}</h1>` : ''}
       ${ready ? this.priceChart() : `<section class="price-card">${this.historyChartToolbar()}</section>`}
@@ -179,8 +180,6 @@ class HistoryChartCard extends Panel {
       this.setPastHeatingSuggestions(!event.target.checked));
     this.shadowRoot.querySelector('[data-history-period]')?.addEventListener('change', event =>
       this.setHistoryPeriod(event.target.value));
-    const help = this.shadowRoot.querySelector('details.chart-help');
-    if (help && previousHelp?.open) help.open = true;
     if (ready) {
       this.translateRoot(this.shadowRoot);
       this.mountPriceChartSizing();
