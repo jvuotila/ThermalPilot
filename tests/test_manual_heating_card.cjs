@@ -8,11 +8,18 @@ class Element {
   style = { setProperty() {} };
   getBoundingClientRect() { return { left: 0, top: 0 }; }
   attachShadow() {
-    const input = { value: '' };
+    const form = { addEventListener(type, callback) { this[type] = callback; } };
+    const description = {};
+    const roomFields = {};
     this.shadowRoot = {
       handlers: {},
       addEventListener(type, handler) { this.handlers[type] = handler; },
-      querySelector: selector => selector === 'input' ? input : null,
+      querySelector(selector) {
+        if (selector === 'ha-form' && this.innerHTML?.includes('<ha-form>')) return form;
+        if (selector === '.description') return description;
+        if (selector === '.room-fields') return roomFields;
+        return null;
+      },
       querySelectorAll: () => [],
       append(node) { this.ghost = node; },
     };
@@ -77,7 +84,7 @@ async function testCard() {
   assert.deepEqual(refs(html()), ['home/bath', 'home/kitchen']);
   assert.match(html(), /grid-template-columns:repeat\(auto-fit,minmax\(min\(100%,max\(160px,calc\(50% - 6px\)\)\),1fr\)\)/);
   assert.match(html(), /\.name,\.message\{min-width:0;overflow-wrap:anywhere\}/);
-  assert.match(html(), /Heating &lt;now&gt;/);
+  assert.match(html(), /<h1 class="card-header">Heating &lt;now&gt;<\/h1>/);
   assert.doesNotMatch(html(), /class="buttons example"/);
   assert.equal(calls[0].type, 'thermal_pilot/manual_heating_card');
   assert.deepEqual(Array.from(calls[0].rooms), ['home/kitchen', 'home/bath']);
@@ -98,6 +105,15 @@ async function testCard() {
   assert.equal(calls.at(-1).entry_id, 'home');
   assert.match(html(), /class="heat-icon pending-schedule"/);
   assert.match(html(), /Tavoiteaika[\s\S]*Tavoitelämpötila: 21,5 °C/);
+  const selectedRooms = {rooms: ['home/kitchen', 'home/bath'], title: 'Heating <now>'};
+  card.setConfig({...selectedRooms, language: 'en'});
+  assert.match(html(), /Target temperature: 21.5 °C/);
+  card.openManualSession = () => assert.equal(card.settings.language, 'en');
+  card.shadowRoot.handlers.click({target: {closest: () => button}, stopPropagation() {}});
+  assert.equal(entry.settings.language, 'fi');
+  card.setConfig({...selectedRooms, language: 'auto'});
+  assert.match(html(), /Tavoitelämpötila: 21,5 °C/);
+  assert.throws(() => card.setConfig({...selectedRooms, language: 'bad'}), /Invalid card language/);
   releaseRead({entries: [{...entry, manual_controls: controls}]});
   await staleRead;
   assert.match(html(), /class="heat-icon pending-schedule"/);
@@ -106,7 +122,7 @@ async function testCard() {
 
   card.setConfig({rooms: ['home/kitchen', 'home/bath'], custom_order: true});
   assert.deepEqual(refs(html()), ['home/kitchen', 'home/bath']);
-  assert.doesNotMatch(html(), /<h2 class="title"/);
+  assert.doesNotMatch(html(), /<h1 class="card-header"/);
   const previousCalls = calls.length;
   card.hass = {...hass, user: {is_admin: false}, language: 'en'};
   await card.refresh();
@@ -128,9 +144,10 @@ async function testEditor() {
     entries: [{entry_id: 'home', language: 'fi', rooms}],
   })};
   await turn();
-  const html = () => editor.shadowRoot.innerHTML;
+  const html = () => editor.shadowRoot.innerHTML + editor.shadowRoot.querySelector('.room-fields').innerHTML;
   const order = () => [...html().matchAll(/data-room-row="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(order(), ['home/bath', 'home/kitchen']);
+  assert.match(html(), /:host\{[^}]*padding-block-end:8px/);
   assert.match(html(), /Muuta järjestystä vetämällä kahvasta\./);
   assert.doesNotMatch(html(), /nuolinäppäimi/);
   assert.equal(editor.shadowRoot.handlers.keydown, undefined);
@@ -157,8 +174,23 @@ async function testEditor() {
 
   editor.shadowRoot.handlers.change({target: {name: 'room', value: 'home/attic'}});
   assert.deepEqual(order(), ['home/kitchen', 'home/bath', 'home/attic']);
-  editor.shadowRoot.handlers.input({target: {name: 'title', value: 'Heating'}});
+  const form = editor.shadowRoot.querySelector('ha-form');
+  assert.equal(form.schema[0].name, 'title');
+  assert.equal(form.computeLabel(form.schema[0]), 'Otsikko (valinnainen)');
+  form['value-changed']({stopPropagation() {}, detail: {value: {title: 'Heating'}}});
   assert.equal(configEvents.at(-1).title, 'Heating');
+  assert.equal(editor.shadowRoot.querySelector('ha-form'), form);
+  assert.equal(form.data.title, 'Heating');
+  const lang = form.schema.find(field => field.name === 'language');
+  assert.equal(form.computeLabel(lang), 'Kieli');
+  assert.equal(lang.selector.select.options.length, 26);
+  assert.equal(lang.selector.select.options[0].label, 'Käytä integraation kieltä');
+  form['value-changed']({stopPropagation() {}, detail: {value: {title: 'Heating', language: 'en'}}});
+  assert.equal(configEvents.at(-1).language, 'en');
+  assert.match(html(), /Add room/);
+  form['value-changed']({stopPropagation() {}, detail: {value: {title: 'Heating', language: ''}}});
+  assert.equal(configEvents.at(-1).language, 'auto');
+  assert.match(html(), /Lisää huone/);
   editor.setConfig({rooms: ['home/kitchen']});
   assert.match(html(), /li:only-child\{grid-template-columns:minmax\(0,1fr\) 36px;/);
   assert.match(html(), /class="drag-handle" aria-hidden="true" hidden/);

@@ -94,6 +94,31 @@ function cardText(text,language){
  const code=normalize(language),catalog=catalogs.get(code);
  return catalog?.cardMessages[text]??catalog?.messages[text]??catalog?.legacy[text]??text;
 }
+function validateCardLanguage(language){
+ if(language!==undefined&&language!=='auto'&&(typeof language!=='string'||!Object.hasOwn(languageNames,language))){
+  throw Error('Invalid card language.');
+ }
+}
+function resolveCardLanguage(selected,integration,hass){
+ return normalize(selected&&selected!=='auto'?selected:integration||hass);
+}
+const cardLanguageOptions=Object.entries(languageNames)
+ .sort((a,b)=>a[1].localeCompare(b[1],'en')).map(([value,label])=>({value,label}));
+const appearanceLanguage=new WeakMap();
+function configureCardAppearance(form,config,language){
+ const title=config.title??'',selected=config.language??'auto';
+ if(form.data?.title!==title||form.data?.language!==selected)form.data={title,language:selected};
+ const state=language+' '+ready(language);
+ if(appearanceLanguage.get(form)===state)return;
+ appearanceLanguage.set(form,state);
+ form.schema=[
+  {name:'title',selector:{text:{}}},
+  {name:'language',selector:{select:{mode:'dropdown',options:[
+   {value:'auto',label:cardText('Use integration language',language)},...cardLanguageOptions
+  ]}}}
+ ];
+ form.computeLabel=field=>cardText(field.name==='language'?'Language':'Title (optional)',language);
+}
 const notificationModes={heat:'Heating',cool:'Cooling',off:'Off',fan_only:'Fan-only mode','fan-only':'Fan-only mode'};
 const weatherForecastKinds={hourly:'Hourly',twice_daily:'Twice daily',daily:'Daily'};
 const controlNoticeReasons=new Set([
@@ -175,7 +200,7 @@ function translateControlNotice(text,t){
  }
  return t(text);
 }
-return {languageNames,languageText,finnishText,heatingFinnishText,install,load,ready,watch,message,translateText,translateNotification,cardText};
+return {languageNames,languageText,finnishText,heatingFinnishText,install,load,ready,watch,message,translateText,translateNotification,cardText,validateCardLanguage,resolveCardLanguage,configureCardAppearance};
 })();
 globalThis.__thermalPilotLocalization=localization;
 export {localization};

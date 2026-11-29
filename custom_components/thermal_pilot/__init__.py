@@ -38,16 +38,23 @@ async def async_setup_entry(hass, entry):
                 str(Path(__file__).parent/'frontend'/'heat-retention-card.js'), False),
             StaticPathConfig('/thermal_pilot/manual-heating-card.js',
                 str(Path(__file__).parent/'frontend'/'manual-heating-card.js'), False),
+            StaticPathConfig('/thermal_pilot/away-calendar-card.js',
+                str(Path(__file__).parent/'frontend'/'away-calendar-card.js'), False),
+            StaticPathConfig('/thermal_pilot/status-card.js',
+                str(Path(__file__).parent/'frontend'/'status-card.js'), False),
             StaticPathConfig('/thermal_pilot/icon.png',
                 str(Path(__file__).parent/'brand'/'icon.png'), False),
             StaticPathConfig('/thermal_pilot/rooms-floor-plan.png',
                 str(Path(__file__).parent/'frontend'/'rooms-floor-plan.png'), False)])
         for handler in (ws_get, ws_subscribe_notifications, ws_retention, ws_plan_chart, ws_save,
-                        ws_history, ws_reset, ws_manual, ws_manual_heating_card, ws_away, ws_test_sources):
+                        ws_history, ws_reset, ws_manual, ws_manual_heating_card, ws_away, ws_away_calendar_card,
+                        ws_status_card, ws_test_sources):
             websocket_api.async_register_command(hass, handler)
         frontend.add_extra_js_url(hass, f'/thermal_pilot/heat-retention-card.js?v={VERSION}')
         frontend.add_extra_js_url(hass, f'/thermal_pilot/plan-chart-card.js?v={VERSION}')
         frontend.add_extra_js_url(hass, f'/thermal_pilot/manual-heating-card.js?v={VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/away-calendar-card.js?v={VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/status-card.js?v={VERSION}')
         hass.http.register_view(BackupView(hass))
         domain['_registered'] = True
     coordinator = PilotCoordinator(hass, entry)
@@ -489,6 +496,44 @@ async def ws_manual(hass, connection, msg):
     connection.send_result(msg['id'], {'manual_controls': controls})
 
 
+@websocket_api.websocket_command({vol.Required('type'): 'thermal_pilot/status_card'})
+@websocket_api.require_admin
+@callback
+def ws_status_card(hass, connection, msg):
+    """Read current status, including private presence and room details."""
+    coordinator = next((entry for entry in hass.data.get(DOMAIN, {}).values()
+                        if isinstance(entry, PilotCoordinator)), None)
+    status = coordinator.status_card_data(dt_util.utcnow()) if coordinator else None
+    connection.send_result(msg['id'], {'status': status})
+
+
+def away_card_data(away):
+    """Return the published calendar fields used by the card and its dialog."""
+    keys = ('active', 'source', 'schedule', 'schedules', 'occurrences', 'occurrence_count',
+            'has_ongoing_series', 'time_zone', 'temperature', 'cooling_temperature')
+    return {'away': {key: away[key] for key in keys if key in away}}
+
+
+@websocket_api.websocket_command({
+    vol.Required('type'): 'thermal_pilot/away_calendar_card',
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_away_calendar_card(hass, connection, msg):
+    """Read the single ThermalPilot calendar without loading chart history."""
+    coordinator = next((candidate for candidate in hass.data.get(DOMAIN, {}).values()
+                        if isinstance(candidate, PilotCoordinator)), None)
+    if coordinator is None:
+        connection.send_result(msg['id'], {})
+        return
+    settings = coordinator.settings
+    connection.send_result(msg['id'], {
+        'entry_id': coordinator.entry.entry_id,
+        'settings': {key: settings[key] for key in ('language', 'away_temperature', 'away_cooling_temperature')},
+        'data': away_card_data(coordinator.away_status),
+    })
+
+
 @websocket_api.websocket_command({
     vol.Required('type'): 'thermal_pilot/away',
     vol.Required('entry_id'): str,
@@ -500,6 +545,7 @@ async def ws_manual(hass, connection, msg):
     vol.Optional('occurrence'): vol.Coerce(float),
     vol.Optional('reminder_hours', default=0): int,
     vol.Optional('repeat_count', default=0): int,
+    vol.Optional('summary_only', default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -516,4 +562,6 @@ async def ws_away(hass, connection, msg):
     except ValueError as error:
         connection.send_error(msg['id'], 'invalid_away_schedule', str(error))
         return
+    if msg['summary_only']:
+        result = {'data': away_card_data(result['away'])}
     connection.send_result(msg['id'], result)

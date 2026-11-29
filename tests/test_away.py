@@ -399,6 +399,41 @@ class AwayCoordinatorTests(unittest.IsolatedAsyncioTestCase):
                      if isinstance(node,ast.AsyncFunctionDef) and node.name=='ws_away')
         self.assertIn('websocket_api.require_admin',[ast.unparse(item) for item in handler.decorator_list])
 
+    async def test_calendar_card_reads_only_calendar_fields_and_uses_admin_actions(self):
+        import ast
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, Mock
+
+        source = Path(__file__).resolve().parents[1] / 'custom_components/thermal_pilot/__init__.py'
+        names = {'away_card_data', 'ws_away_calendar_card', 'ws_away'}
+        handlers = [node for node in ast.parse(source.read_text()).body
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in names]
+        for handler in handlers:
+            if isinstance(handler, ast.AsyncFunctionDef):
+                self.assertIn('websocket_api.require_admin', [ast.unparse(item) for item in handler.decorator_list])
+            handler.decorator_list = []
+        namespace = {'DOMAIN': 'thermal_pilot', 'PilotCoordinator': type(self.c),
+                     'get_coordinator': lambda *_: self.c, 'dt_util': SimpleNamespace(utcnow=lambda: now)}
+        exec(compile(ast.Module(body=handlers, type_ignores=[]), str(source), 'exec'), namespace)
+        hass = SimpleNamespace(data={'thermal_pilot': {'_registered': True, self.c.entry.entry_id: self.c}})
+        connection = Mock()
+        away = {'occurrences': [{'id': 'trip'}], 'person_count': 0, 'time_zone': 'Europe/Helsinki'}
+        self.c.away_status = away
+        await namespace['ws_away_calendar_card'](hass, connection, {'id': 1})
+        data = connection.send_result.call_args.args[1]
+        self.assertEqual(data['entry_id'], self.c.entry.entry_id)
+        self.assertEqual(data['data'], {'away': {'occurrences': [{'id': 'trip'}], 'time_zone': 'Europe/Helsinki'}})
+        self.assertEqual(set(data['settings']), {'language', 'away_temperature', 'away_cooling_temperature'})
+
+        full_result = {'away': away, 'data': {'away': away, 'rooms': {'other': {}}}}
+        self.c.set_away_schedule = AsyncMock(return_value=full_result)
+        request = {'id': 2, 'action': 'cancel', 'booking_id': 'trip'}
+        await namespace['ws_away'](hass, connection, {**request, 'summary_only': True})
+        self.assertEqual(connection.send_result.call_args.args[1], {'data': data['data']})
+        await namespace['ws_away'](hass, connection, {**request, 'summary_only': False})
+        self.assertEqual(connection.send_result.call_args.args[1], full_result)
+
     async def test_automatic_configuration_requires_a_zone_but_manual_does_not(self):
         settings=deepcopy(self.c.settings);settings['away_zone']=''
         with self.assertRaisesRegex(ValueError,'presence zone'):validate(settings,self.hass)

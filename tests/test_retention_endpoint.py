@@ -53,12 +53,12 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         namespace={'DOMAIN':'thermal_pilot','VERSION':'test-version','Path':Path,'__file__':str(SOURCE),
                    'StaticPathConfig':lambda *args:args,'frontend':frontend,'BackupView':lambda hass: 'backup-view',
                    'websocket_api':types.SimpleNamespace(async_register_command=lambda hass,handler:None)}
-        for name in ('ws_get','ws_subscribe_notifications','ws_retention','ws_plan_chart','ws_save','ws_history','ws_reset','ws_manual','ws_manual_heating_card','ws_away','ws_test_sources'):namespace[name]=object()
+        for name in ('ws_get','ws_subscribe_notifications','ws_retention','ws_plan_chart','ws_save','ws_history','ws_reset','ws_manual','ws_manual_heating_card','ws_away','ws_away_calendar_card','ws_status_card','ws_test_sources'):namespace[name]=object()
         exec(compile(ast.Module(body=[setup],type_ignores=[]),str(SOURCE),'exec'),namespace)
         hass=types.SimpleNamespace(data={},http=types.SimpleNamespace(async_register_static_paths=register_paths,register_view=lambda view:events.append(('view',view))))
         await namespace['async_setup_entry'](hass,None)
         await namespace['async_setup_entry'](hass,None)
-        self.assertEqual([event[0] for event in events],['paths','module','module','module','view'])
+        self.assertEqual([event[0] for event in events],['paths','module','module','module','module','module','view'])
         self.assertIn('/thermal_pilot/heat-retention-card.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/localization.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/languages',[path[0] for path in events[0][1]])
@@ -67,6 +67,10 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[2][1],'/thermal_pilot/plan-chart-card.js?v=test-version')
         self.assertIn('/thermal_pilot/manual-heating-card.js', [path[0] for path in events[0][1]])
         self.assertEqual(events[3][1], '/thermal_pilot/manual-heating-card.js?v=test-version')
+        self.assertIn('/thermal_pilot/away-calendar-card.js', [path[0] for path in events[0][1]])
+        self.assertEqual(events[4][1], '/thermal_pilot/away-calendar-card.js?v=test-version')
+        self.assertIn('/thermal_pilot/status-card.js', [path[0] for path in events[0][1]])
+        self.assertEqual(events[5][1], '/thermal_pilot/status-card.js?v=test-version')
 
 class PlanChartEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

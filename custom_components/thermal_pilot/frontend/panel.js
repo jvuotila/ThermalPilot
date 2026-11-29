@@ -825,6 +825,7 @@ class ThermalPilotPanel extends HTMLElement {
     const dialog=document.createElement('dialog');this.awayDialog=dialog;
     dialog.className='thermal-pilot-away-dialog';dialog.setAttribute('aria-labelledby','away-title');
     const locale=this.settings.language||'en';dialog.setAttribute('lang',locale);
+    const connection=this._hass?.connection,entry=this.entry;
     let away=this.info?.data?.away||{};
     const heatingTarget=this.info?.settings?.away_temperature??away.temperature??16;
     const coolingTarget=this.info?.settings?.away_cooling_temperature??away.cooling_temperature??26;
@@ -1193,6 +1194,7 @@ class ThermalPilotPanel extends HTMLElement {
       updatePageButtons();
       try{
         const result=await this.call('away',request);
+        if(this._hass?.connection!==connection||this.entry!==entry||!this.info)return;
         this.info.data=result.data;
         away=result.away??result.data.away;
         this.render();

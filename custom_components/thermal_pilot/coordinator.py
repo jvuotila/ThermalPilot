@@ -184,6 +184,119 @@ class PilotCoordinator(DataUpdateCoordinator):
             ),
         }
 
+    def status_card_data(self, now: datetime) -> dict[str, Any]:
+        """Project current operating status without loading history or issuing commands."""
+        data = self.data or {}
+        settings = self.settings
+        timestamp = now.timestamp()
+        enabled = settings['heating_enabled']
+        live = self.live_enabled()
+        if not electric_heating(settings):
+            mode = 'Comfort planning'
+        elif live:
+            mode = 'Live control' if enabled else 'Live control paused'
+        elif not settings['simulation_enabled']:
+            mode = 'Confirmation required'
+        else:
+            mode = 'Season setpoint control' if settings['apply_season_setpoints'] else 'Simulation'
+
+        rooms = {room['id']: room for room in settings['rooms']}
+        room_names = {room_id: room['name'] for room_id, room in rooms.items()}
+        pumps = {room['name'] for room in rooms.values() if air_room(room, settings)}
+        for zone in settings['heating_zones']:
+            if zone['source_type'] == 'air_to_air':
+                room_names['zone:' + zone['id']] = zone['name']
+                pumps.add(zone['name'])
+
+        source_status = data.get('source_status') or {}
+        missing = []
+        if enabled and source_status:
+            if not source_status.get('outdoor'):
+                missing.append('Outdoor temperature')
+            if source_status.get('prices_required', True) and not source_status.get('prices'):
+                missing.append('Electricity prices from now')
+            if source_status.get('water_required') and not source_status.get('water'):
+                missing.append('Heating water temperature')
+
+        control = data.get('control') or {}
+        fallback_rooms = list(dict.fromkeys(control.get('fallback_rooms', []))) if live else []
+        if not live and not enabled and settings['apply_season_setpoints']:
+            fallback_rooms = [
+                room_names[room_id] for room_id, target in self.applied_season_targets.items()
+                if room_id in rooms and list(target) == [False, self.fallback_target(rooms[room_id]), rooms[room_id]['thermostat']]
+            ]
+        fallback = None
+        if fallback_rooms:
+            fallback = {'season': self.fallback_summary()['season'], 'rooms': fallback_rooms}
+
+        errors: dict[str, list[str]] = {'thermostat': [], 'pump': []}
+        prefix = 'Thermostat control: '
+        configured_names = set(room_names.values())
+        for warning in data.get('warnings', []):
+            detail = warning.removeprefix(prefix)
+            name, separator, reason = detail.rpartition(': ')
+            if (not separator or name not in configured_names
+                    or (not warning.startswith(prefix)
+                        and not reason.startswith(('season setpoint ', 'applying the season setpoint ')))):
+                continue
+            group = 'pump' if name in pumps else 'thermostat'
+            if warning not in errors[group]:
+                errors[group].append(warning)
+
+        away = self.away_status
+        presence = away.get('person_count')
+        active_away = None
+        if enabled and live and away.get('active') and (presence is None or presence == 0):
+            source = away.get('source')
+            active_periods = [period['end'] for period in away.get('occurrences', [])
+                              if period.get('active') and period['end'] > timestamp]
+            if source == 'automatic' or (source == 'calendar' and active_periods):
+                active_away = {'source': source, 'ends': max(active_periods, default=None)}
+
+        garage_paused, garage_open, door_protected = [], [], set()
+        for room_id, room in rooms.items():
+            if not room.get('is_garage') or not room_electric(room, settings):
+                continue
+            open_doors = []
+            for entity in room.get('garage_door_entities', []):
+                if binary(self.hass, entity) is True:
+                    door = self.hass.states.get(entity)
+                    opened = getattr(door, 'last_changed', None)
+                    open_doors.append((door.attributes.get('friendly_name') or entity, opened))
+            if not open_doors or not enabled:
+                continue
+            name = room['name']
+            suggestion = data.get('rooms', {}).get(room_id, {}).get('pump_suggestion') or {}
+            if live and suggestion.get('reason') == 'Garage door open: heating paused':
+                door_protected.add(room_id)
+                garage_paused.append({'name': name, 'doors': [door for door, _ in open_doors]})
+            if not air_room(room, settings):
+                stored = self.garage_door_warnings.get(room_id, {})
+                since = stored.get('since', timestamp)
+                overdue = [
+                    door for door, opened in open_doors
+                    if timestamp - (opened.timestamp() if opened is not None else since)
+                    >= room['garage_door_warning_minutes'] * 60
+                ]
+                if overdue:
+                    garage_open.append({'name': name, 'doors': overdue})
+
+        manual = []
+        solar = []
+        if live and enabled:
+            for room_id, session in self.manual_sessions.items():
+                if room_id in room_names and session['ends'] > timestamp and room_id not in door_protected:
+                    manual.append({'name': room_names[room_id], 'mode': session['mode'], 'ends': session['ends'],
+                                   'target': session.get('target'), 'scheduled': bool(session.get('scheduled'))})
+            solar = [room_names[key] for key in (data.get('solar_heating') or {}).get('sessions', {})
+                     if key in room_names and key not in door_protected]
+        return {
+            'language': settings['language'], 'time_zone': self.hass.config.time_zone,
+            'mode': mode, 'active': enabled, 'away': active_away, 'fallback': fallback,
+            'missing': missing, 'errors': errors, 'manual': manual, 'solar': solar,
+            'garage_open': garage_open, 'garage_paused': garage_paused,
+        }
+
     async def read_plan_history(self, hours: int, now: datetime) -> list[dict[str, Any]]:
         """Share only an in-flight Plan read from the same history revision."""
         cutoff = now.timestamp() - hours * 3600

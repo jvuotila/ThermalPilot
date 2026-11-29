@@ -16,12 +16,8 @@ function cardConfig(config) {
       (!Array.isArray(config.rooms) || config.rooms.some(room => typeof room !== 'string' || !room))) {
     throw Error('rooms must be a list of room IDs.');
   }
+  localization.validateCardLanguage(config.language);
   return { ...config, rooms: [...new Set(config.rooms ?? [])] };
-}
-
-function cardLanguage(entries, hass) {
-  const language = entries[0]?.language ?? hass?.language ?? 'en';
-  return Object.hasOwn(localization.languageNames, language) ? language : 'en';
 }
 
 function cardRooms(entries, language) {
@@ -45,8 +41,19 @@ function orderedRooms(config, rooms) {
 }
 
 const cardStyle = `
-  :host{display:block;color:var(--primary-text-color,#213547);font:14px system-ui}
-  .title{font-size:22px;line-height:1.25;font-weight:600;margin:0 0 14px;overflow-wrap:anywhere}
+  :host{display:block;color:var(--primary-text-color,#213547);font-size:14px}
+  .card-header{
+    color:var(--ha-card-header-color,var(--primary-text-color,#213547));
+    text-align:var(--ha-stack-title-text-align,start);
+    font-family:var(--ha-card-header-font-family,inherit);
+    font-size:var(--ha-card-header-font-size,var(--ha-font-size-2xl,24px));
+    font-weight:var(--ha-font-weight-normal,400);
+    letter-spacing:-.012em;
+    line-height:var(--ha-line-height-condensed,1.2);
+    margin:0;
+    padding:24px 16px 16px;
+    overflow-wrap:anywhere;
+  }
   .buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(160px,calc(50% - 6px))),1fr));gap:12px}
   .room-tile:only-child{max-inline-size:264px}
   .room-tile{position:relative;min-width:0}
@@ -78,7 +85,9 @@ class ManualHeatingCard extends Panel {
       event.stopPropagation();
       const item = this.rooms.get(button.dataset.roomRef);
       this.info = item.entry;
-      this.settings = item.entry.settings;
+      const settings = item.entry.settings;
+      this.settings = {...settings, language: localization.resolveCardLanguage(
+        this.config.language, settings.language, this._hass?.language)};
       this.openManualSession(item.room.id, 'heat', button);
     });
   }
@@ -91,9 +100,11 @@ class ManualHeatingCard extends Panel {
     const previousRooms = new Set(this.config.rooms);
     const roomsChanged = next.rooms.length !== previousRooms.size ||
       next.rooms.some(room => !previousRooms.has(room));
+    if (roomsChanged || (next.language ?? 'auto') !== (this.config.language ?? 'auto')) {
+      this.manualDialog?.close();
+    }
     this.config = next;
     if (roomsChanged) {
-      this.manualDialog?.close();
       this.request = null;
       this.refresh();
     }
@@ -183,7 +194,7 @@ class ManualHeatingCard extends Panel {
   }
 
   render() {
-    const language = cardLanguage(this.entries, this._hass);
+    const language = localization.resolveCardLanguage(this.config.language, this.entries[0]?.language, this._hass?.language);
     localization.watch(this, language);
     const t = key => localization.cardText(key, language);
     const roomDataChanged = this.roomEntries !== this.entries || this.roomLanguage !== language;
@@ -193,7 +204,7 @@ class ManualHeatingCard extends Panel {
       this.roomLanguage = language;
     }
     const title = this.config.title?.trim();
-    const heading = title ? `<h2 class="title">${esc(title)}</h2>` : '';
+    const heading = title ? `<h1 class="card-header">${esc(title)}</h1>` : '';
     let message = '';
     if (!this._hass) message = t('Loading…');
     else if (!this._hass.user?.is_admin) message = t('Manual heating requires a Home Assistant administrator.');
@@ -210,9 +221,11 @@ class ManualHeatingCard extends Panel {
       }
       const { room, entry } = item;
       const control = entry.manual_controls[room.id];
-      usedLanguages.add(entry.language);
-      const status = this.manualControlStatus(room.id, entry, entry.settings);
-      const indicator = this.manualIndicator(item.label, 'heat', control, status, entry.settings);
+      const settings = {...entry.settings, language: localization.resolveCardLanguage(
+        this.config.language, entry.settings.language, this._hass?.language)};
+      usedLanguages.add(settings.language);
+      const status = this.manualControlStatus(room.id, entry, settings);
+      const indicator = this.manualIndicator(item.label, 'heat', control, status, settings);
       expirations.push(control?.session?.ends, control?.schedule?.deadline);
       const tooltip = indicator.pending
         ? `<span class="schedule-tooltip" role="tooltip" id="heating-schedule-${index}">${esc(indicator.detail)}</span>` : '';
@@ -229,7 +242,7 @@ class ManualHeatingCard extends Panel {
       </div>`;
     }).join('');
 
-    // Each integration can use its own dialog language.
+    // Automatic language may differ across integrations.
     for (const code of usedLanguages) {
       if (code !== language && !localization.ready(code) && !this.languageRequests?.has(code)) {
         this.languageRequests ??= new Set();
@@ -274,10 +287,11 @@ class ManualHeatingCard extends Panel {
 }
 
 const editorStyle = `
-  :host{position:relative;display:block;color:var(--primary-text-color,#213547);font:14px system-ui}
+  :host{position:relative;display:block;padding-block-end:8px;color:var(--primary-text-color,#213547);font:14px system-ui}
   p{margin:0 0 12px;line-height:1.5;color:var(--secondary-text-color,#526b75)}
   label{display:grid;gap:8px;margin:14px 0 0}
-  input,select{box-sizing:border-box;width:100%;min-height:42px;font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#bccbd0);border-radius:6px;padding:8px 12px}
+  ha-form{display:block}
+  select{box-sizing:border-box;width:100%;min-height:42px;font:inherit;color:inherit;background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#bccbd0);border-radius:6px;padding:8px 12px}
   .room-select{position:relative}
   .room-select select{appearance:none;padding-inline:12px 36px}
   .room-select svg{position:absolute;inset-inline-end:13px;top:50%;transform:translateY(-50%);width:14px;height:14px;pointer-events:none}
@@ -305,9 +319,6 @@ class ManualHeatingEditor extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this.entries = [];
-    this.shadowRoot.addEventListener('input', event => {
-      if (event.target.name === 'title') this.update({ title: event.target.value });
-    });
     this.shadowRoot.addEventListener('change', event => {
       const ref = event.target.value;
       if (event.target.name !== 'room' || !this.rooms.has(ref) || this.config.rooms.includes(ref)) return;
@@ -332,15 +343,16 @@ class ManualHeatingEditor extends HTMLElement {
 
   setConfig(config) {
     this.config = cardConfig(config);
-    const title = this.shadowRoot.querySelector('input');
-    if (title && title.value !== (this.config.title ?? '')) title.value = this.config.title ?? '';
     this.render();
   }
 
   set hass(value) {
+    const languageChanged = this._hass?.language !== value?.language;
     const changed = this.hassConnection !== value?.connection ||
       this.isAdmin !== value?.user?.is_admin;
     this._hass = value;
+    const form = this.shadowRoot.querySelector('ha-form');
+    if (form) form.hass = value;
     if (changed) {
       this.hassConnection = value?.connection;
       this.isAdmin = value?.user?.is_admin;
@@ -349,7 +361,7 @@ class ManualHeatingEditor extends HTMLElement {
       this.error = false;
       this.loadRooms();
     }
-    if (changed) this.render();
+    if (changed || languageChanged) this.render();
   }
 
   async loadRooms() {
@@ -378,7 +390,7 @@ class ManualHeatingEditor extends HTMLElement {
 
   render() {
     if (!this.config || this.drag) return;
-    const language = cardLanguage(this.entries, this._hass);
+    const language = localization.resolveCardLanguage(this.config.language, this.entries[0]?.language, this._hass?.language);
     localization.watch(this, language);
     const t = key => esc(localization.cardText(key, language));
     this.rooms = cardRooms(this.entries, language);
@@ -397,9 +409,25 @@ class ManualHeatingEditor extends HTMLElement {
         <button type="button" data-remove-room aria-label="${t('Remove room')} · ${label}">×</button>
       </li>`;
     }).join('');
-    const html = `<style>${editorStyle}</style>
-      <p>${t('Open manual heating for each selected room to start heating now or schedule it for later.')}</p>
-      <label>${t('Title (optional)')}<input name="title" type="text"></label>
+    let form = this.shadowRoot.querySelector('ha-form');
+    if (!form) {
+      this.shadowRoot.innerHTML = `<style>${editorStyle}</style><p class="description"></p><ha-form></ha-form><div class="room-fields"></div>`;
+      form = this.shadowRoot.querySelector('ha-form');
+      form.addEventListener('value-changed', event => {
+        event.stopPropagation();
+        const title = event.detail.value.title ?? '';
+        const language = event.detail.value.language || 'auto';
+        if (title === (this.config.title ?? '') && language === (this.config.language ?? 'auto')) return;
+        form.data = {title, language};
+        this.update({title, language});
+        this.render();
+      });
+    }
+    form.hass = this._hass;
+    localization.configureCardAppearance(form, this.config, language);
+    this.shadowRoot.querySelector('.description').textContent = localization.cardText(
+      'Open manual heating for each selected room to start heating now or schedule it for later.', language);
+    const html = `
       <ol aria-label="${t('Selected rooms')}">${rows}</ol>
       ${selected.length > 1 ? `<p class="sort-hint">${t('Drag the handles to reorder rooms.')}</p>` : ''}
       <label>${t('Add room')}<span class="room-select">
@@ -410,15 +438,7 @@ class ManualHeatingEditor extends HTMLElement {
         <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span></label>${error ? `<p role="status">${error}</p>` : ''}`;
     if (html !== this.rendered) {
-      const active = this.shadowRoot.activeElement;
-      const selection = active?.name === 'title' ? [active.selectionStart, active.selectionEnd] : null;
-      this.shadowRoot.innerHTML = this.rendered = html;
-      const title = this.shadowRoot.querySelector('input');
-      title.value = this.config.title ?? '';
-      if (selection) {
-        title.focus();
-        title.setSelectionRange(...selection);
-      }
+      this.shadowRoot.querySelector('.room-fields').innerHTML = this.rendered = html;
     }
   }
 
