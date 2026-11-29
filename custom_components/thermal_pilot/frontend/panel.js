@@ -607,8 +607,17 @@ class ThermalPilotPanel extends HTMLElement {
       : name;
     if(history||this.chartVisibility().manual===false||!controls||!Object.keys(controls).length)return `<div xmlns="http://www.w3.org/1999/xhtml" data-user-text title="${escapeHTML(nameTooltip)}" style="font:600 13px system-ui;color:${color};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:22px">${escapeHTML(name)}</div>`;
     const control=controls[id],status=this.manualControlStatus(id),session=status.session;
+    const schedule=this.settings.heating_enabled!==false?control?.schedule:null;
+    const language=this.settings.language||'en';
     const buttons=['heat','cool'].map(mode=>{
       if(!control?.modes?.includes(mode))return '<span class="manual-slot" aria-hidden="true"></span>';
+      if(mode==='heat'&&schedule?.deadline*1000>Date.now()&&!session?.scheduled){
+        const label=this.t('Scheduled heating');
+        const time=new Intl.DateTimeFormat(language,{dateStyle:'short',timeStyle:'short'}).format(schedule.deadline*1000);
+        const target=new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(schedule.target);
+        const detail=[`${label} · ${name}`,`${this.t('Target time')}: ${time}`,`${this.t('Target temperature')}: ${target} °C`];
+        return `<span class="manual-slot"><button type="button" class="manual-icon pending-schedule" data-manual-id="${escapeHTML(id)}" data-manual-mode="heat" aria-label="${escapeHTML(detail.join('. '))}" data-chart-detail="${escapeHTML(detail.join('\n'))}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button></span>`;
+      }
       const manual=session?.mode===mode;
       const active=status.mode===mode;
       const label=this.t(mode==='heat'?'Manual heating':'Manual cooling');
@@ -1195,21 +1204,163 @@ class ThermalPilotPanel extends HTMLElement {
     const dialog=document.createElement('dialog');this.manualDialog=dialog;
     dialog.className='thermal-pilot-manual-dialog';dialog.setAttribute('aria-labelledby','manual-title');dialog.setAttribute('lang',this.settings.language||'en');
     const session=control.session&&control.session.ends*1000>Date.now()?control.session:null;
+    const canStart=control.enabled&&this.settings.heating_enabled!==false;
     const currentStatus=this.manualControlStatus(id);
     const same=session?.mode===mode;
     const limits=control.limits?.[mode]||control;
     const needsTarget=control.target_required!==false;
     const target=same?session.target:control[mode+'_target'];
+    let savedSchedule=mode==='heat'&&control.schedule?.deadline*1000>Date.now()?control.schedule:null;
+    let scheduleChanged=false;
+    let savingSchedule=false;
+    const minimumRun=control.minimum_run_minutes??this.settings.minimum_run_minutes??60;
+    const selectArrow='<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const label=this.t(mode==='heat'?'Manual heating':'Manual cooling');
     const end=session?new Intl.DateTimeFormat(this.settings.language||'en',{dateStyle:'short',timeStyle:'short'}).format(session.ends*1000):'';
     const status=session?`${this.t(session.mode==='heat'?'Manual heating':'Manual cooling')} · ${new Intl.NumberFormat(this.settings.language||'en',{maximumFractionDigits:2}).format(session.target)} °C · ${this.t('Ends at')} ${end}`:'';
     dialog.innerHTML=`<style>
-      .thermal-pilot-manual-dialog{color:var(--primary-text-color,#213547);background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#d5dce0);border-radius:16px;padding:24px;width:min(440px,calc(100vw - 32px));box-sizing:border-box;box-shadow:0 16px 64px #162a3b40;font:14px system-ui}.thermal-pilot-manual-dialog::backdrop{background:#182b3c65}.thermal-pilot-manual-dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px}.thermal-pilot-manual-dialog h2{font-size:21px;margin:0}.thermal-pilot-manual-dialog button,.thermal-pilot-manual-dialog input,.thermal-pilot-manual-dialog select{font:inherit}.thermal-pilot-manual-dialog .close{background:none;border:0;font-size:26px;color:inherit;cursor:pointer}.thermal-pilot-manual-dialog .room{margin:8px 0 24px;color:var(--secondary-text-color,#526b75)}.thermal-pilot-manual-dialog .fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.thermal-pilot-manual-dialog label{display:flex;flex-direction:column;gap:8px;line-height:1.5}.thermal-pilot-manual-dialog select,.thermal-pilot-manual-dialog input{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #a9beca;border-radius:6px;padding:8px;color:inherit;background:var(--card-background-color,#fff)}.thermal-pilot-manual-dialog .note{color:var(--secondary-text-color,#526b75);line-height:1.6;margin:20px 0}.thermal-pilot-manual-dialog .status{padding:12px;border-radius:8px;line-height:1.5;background:#1689cc18}.thermal-pilot-manual-dialog footer{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.thermal-pilot-manual-dialog footer button{min-height:40px;padding:8px 12px;border:0;border-radius:20px;background:transparent;color:var(--primary-color,#007f8b);cursor:pointer}.thermal-pilot-manual-dialog .start{background:var(--primary-color,#007f8b);color:var(--text-primary-color,#fff)}.thermal-pilot-manual-dialog .stop{color:#b23b34;margin-right:auto;border:1px solid #e6b7b3}.thermal-pilot-manual-dialog [hidden]{display:none!important}.thermal-pilot-manual-dialog button:disabled{opacity:.45;cursor:default}.thermal-pilot-manual-dialog [role=alert]{color:var(--error-color,#b23b34)}@media(max-width:450px){.thermal-pilot-manual-dialog .fields{grid-template-columns:1fr}}
-    </style><form method="dialog" novalidate><header><h2 id="manual-title">${escapeHTML(label)}</h2><button class="close" value="cancel" formnovalidate aria-label="${escapeHTML(this.t('Close'))}">×</button></header><p class="room" data-user-text>${escapeHTML(control.name)}</p><p class="status" data-current-activity>${escapeHTML(currentStatus.text)}</p>${session?`<p class="status" data-user-text>${escapeHTML(status)}</p>`:''}<div class="fields" style="${needsTarget?'':'grid-template-columns:1fr'}"><label>${escapeHTML(this.t('Duration'))}<select name="minutes">${[30,60,120,240,480,1440].map(minutes=>`<option value="${minutes}" ${minutes===120?'selected':''}>${escapeHTML(new Intl.NumberFormat(this.settings.language||'en',{style:'unit',unit:minutes<60?'minute':'hour',unitDisplay:'long'}).format(minutes<60?minutes:minutes/60))}</option>`).join('')}</select></label>${needsTarget?`<label>${escapeHTML(this.t('Target temperature (°C)'))}<input name="target" type="number" min="${limits.minimum}" max="${limits.maximum}" step="${limits.step}" value="${target}" required></label>`:''}</div><p class="note">${escapeHTML(this.t('Automatic control resumes when the session ends.'))}</p>${!control.enabled?`<p class="note">${escapeHTML(this.t('Enable confirmed live control before starting a session.'))}</p>`:''}<p role="alert" hidden></p><footer>${session?`<button type="button" class="stop">${escapeHTML(this.t('Stop session'))}</button>`:''}<button value="cancel" formnovalidate>${escapeHTML(this.t('Cancel'))}</button><button type="button" class="start" ${!control.enabled?'disabled':''}>${escapeHTML(this.t(same?'Update session':mode==='heat'?'Start heating':'Start cooling'))}</button></footer></form>`;
+      .thermal-pilot-manual-dialog{color:var(--primary-text-color,#213547);background:var(--card-background-color,#fff);border:1px solid var(--divider-color,#d5dce0);border-radius:16px;padding:24px;width:min(440px,calc(100vw - 32px));box-sizing:border-box;box-shadow:0 16px 64px #162a3b40;font:14px system-ui}.thermal-pilot-manual-dialog::backdrop{background:#182b3c65}.thermal-pilot-manual-dialog header{display:flex;align-items:center;justify-content:space-between;gap:10px}.thermal-pilot-manual-dialog h2{font-size:21px;margin:0}.thermal-pilot-manual-dialog button,.thermal-pilot-manual-dialog input,.thermal-pilot-manual-dialog select{font:inherit}.thermal-pilot-manual-dialog .close{background:none;border:0;font-size:26px;color:inherit;cursor:pointer}.thermal-pilot-manual-dialog .room{margin:8px 0 24px;color:var(--secondary-text-color,#526b75)}.thermal-pilot-manual-dialog .fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}.thermal-pilot-manual-dialog label{display:flex;flex-direction:column;gap:8px;line-height:1.5}.thermal-pilot-manual-dialog select,.thermal-pilot-manual-dialog input{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #a9beca;border-radius:6px;padding:8px;color:inherit;background:var(--card-background-color,#fff)}.thermal-pilot-manual-dialog .note{color:var(--secondary-text-color,#526b75);line-height:1.6;margin:20px 0}.thermal-pilot-manual-dialog .status{padding:12px;border-radius:8px;line-height:1.5;background:#1689cc18}.thermal-pilot-manual-dialog footer{margin-block-start:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.thermal-pilot-manual-dialog footer button{min-height:40px;padding:8px 12px;border:0;border-radius:20px;background:transparent;color:var(--primary-color,#007f8b);cursor:pointer}.thermal-pilot-manual-dialog .start{background:var(--primary-color,#007f8b);color:var(--text-primary-color,#fff)}.thermal-pilot-manual-dialog .stop{color:#b23b34;margin-right:auto;border:1px solid #e6b7b3}.thermal-pilot-manual-dialog [hidden]{display:none!important}.thermal-pilot-manual-dialog button:disabled{opacity:.45;cursor:default}.thermal-pilot-manual-dialog [role=alert]{color:var(--error-color,#b23b34)}@media(max-width:450px){.thermal-pilot-manual-dialog .fields{grid-template-columns:1fr}}
+
+      .thermal-pilot-manual-dialog .manual-select{position:relative;display:block}
+      .thermal-pilot-manual-dialog .manual-select select{appearance:none;padding-inline:12px 36px}
+      .thermal-pilot-manual-dialog .manual-select svg{position:absolute;inset-inline-end:13px;top:50%;transform:translateY(-50%);width:14px;height:14px;pointer-events:none}
+      .thermal-pilot-manual-dialog .schedule-toggle{position:relative;display:inline-flex;flex-direction:row;align-items:center;gap:10px;min-height:32px;margin:0 0 12px;cursor:pointer}
+      .thermal-pilot-manual-dialog .schedule-toggle input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
+      .thermal-pilot-manual-dialog .switch-track{display:block;position:relative;width:42px;height:24px;border-radius:24px;background:#84939d;pointer-events:none}
+      .thermal-pilot-manual-dialog .switch-track::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003}
+      .thermal-pilot-manual-dialog .schedule-toggle input:checked+.switch-track{background:var(--primary-color,#007f8b)}
+      .thermal-pilot-manual-dialog .schedule-toggle input:checked+.switch-track::after{transform:translateX(18px)}
+      .thermal-pilot-manual-dialog .schedule-toggle input:focus-visible+.switch-track{outline:2px solid var(--primary-color,#007f8b);outline-offset:3px}
+      @media(forced-colors:active){.thermal-pilot-manual-dialog .switch-track{forced-color-adjust:none;background:GrayText}.thermal-pilot-manual-dialog .schedule-toggle input:checked+.switch-track{background:Highlight}.thermal-pilot-manual-dialog .switch-track::after{background:Canvas}}
+      .thermal-pilot-manual-dialog .deadline-field,.thermal-pilot-manual-dialog .fields input{min-width:0}
+      .thermal-pilot-manual-dialog .deadline-field{grid-column:1/-1;margin:0;padding:0;border:0}
+      .thermal-pilot-manual-dialog .deadline-field legend{margin-bottom:8px}
+      .thermal-pilot-manual-dialog .deadline-inputs{display:grid;grid-template-columns:minmax(0,1fr) 66px auto 66px;align-items:center;gap:6px}
+      .thermal-pilot-manual-dialog .deadline-inputs select{min-width:0}
+      .thermal-pilot-manual-dialog .price-row{display:flex;align-items:center;gap:8px;margin-top:16px}
+      .thermal-pilot-manual-dialog .price-row label{display:flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer}
+      .thermal-pilot-manual-dialog .price-row input{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--primary-color,#0097b7)}
+      .thermal-pilot-manual-dialog .price-help .setting-info{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:none;color:var(--primary-color,#007f8b);cursor:help}
+      .thermal-pilot-manual-dialog .price-help svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5}
+      .thermal-pilot-manual-dialog .price-help .status-info-dot{fill:currentColor;stroke:none}
+      .thermal-pilot-manual-dialog .price-help .setting-tooltip{display:none;position:fixed;box-sizing:border-box;z-index:10000;width:304px;max-width:calc(100vw - 24px);overflow:auto;white-space:pre-line;overflow-wrap:anywhere;padding:12px;border-radius:8px;background:var(--primary-text-color,#213547);color:var(--card-background-color,#fff);font-size:13px;line-height:1.45;box-shadow:0 3px 12px #0003}
+      .thermal-pilot-manual-dialog .price-help.tooltip-open .setting-tooltip{display:block}
+      .thermal-pilot-manual-dialog [data-preview-result]{border-left:3px solid var(--primary-color,#0097b7)}
+      .thermal-pilot-manual-dialog footer .cancel-schedule{color:var(--error-color,#b23b34);margin-inline-end:auto}
+    </style><form method="dialog" novalidate><header><h2 id="manual-title">${escapeHTML(label)}</h2><button class="close" value="cancel" formnovalidate aria-label="${escapeHTML(this.t('Close'))}">×</button></header><p class="room" data-user-text>${escapeHTML(control.name)}</p><p class="status" data-current-activity>${escapeHTML(currentStatus.text)}</p><p class="status" data-current-session data-user-text ${session?'':'hidden'}>${escapeHTML(status)}</p>${mode==='heat'?`<label class="schedule-toggle"><span>${this.t('Schedule')}</span><input type="checkbox" name="timing" role="switch" aria-controls="manual-deadline manual-price-options"><span class="switch-track" aria-hidden="true"></span></label>`:''}<div class="fields" style="${needsTarget?'':'grid-template-columns:1fr'}"><label data-duration-field>${escapeHTML(this.t('Duration'))}<span class="manual-select"><select name="minutes">${[30,60,120,240,480,1440].map(minutes=>`<option value="${minutes}" ${minutes===120?'selected':''}>${escapeHTML(new Intl.NumberFormat(this.settings.language||'en',{style:'unit',unit:minutes<60?'minute':'hour',unitDisplay:'long'}).format(minutes<60?minutes:minutes/60))}</option>`).join('')}</select>${selectArrow}</span></label>${mode==='heat'?`<fieldset class="deadline-field" id="manual-deadline" hidden><legend>${this.t('Target date and time')}</legend><div class="deadline-inputs"><input name="deadline" type="date" aria-label="${this.t('Date')}"><span class="manual-select"><select name="deadline-hour" aria-label="${this.t('Hour')}">${Array.from({length:24},(_,hour)=>String(hour).padStart(2,'0')).map(hour=>`<option value="${hour}">${hour}</option>`).join('')}</select>${selectArrow}</span><span aria-hidden="true">:</span><span class="manual-select"><select name="deadline-minute" aria-label="${this.t('Minutes')}">${['00','15','30','45'].map(minute=>`<option value="${minute}">${minute}</option>`).join('')}</select>${selectArrow}</span></div></fieldset>`:''}${needsTarget||mode==='heat'?`<label data-target-field ${needsTarget?'':'hidden'}>${escapeHTML(this.t('Target temperature (°C)'))}<input name="target" type="number" min="${limits.minimum}" max="${limits.maximum}" step="${limits.step}" value="${target}" required></label>`:''}</div>${mode==='heat'?`<div data-deadline-options id="manual-price-options" hidden><div class="price-row"><label><input type="checkbox" name="optimize" ${control.can_optimize_schedule?'':'disabled'}>${this.t('Optimize for electricity prices')}</label><span class="price-help setting-help"><button class="setting-info" type="button" aria-label="${this.t('About price optimization')}" aria-describedby="preview-price-help">${tooltipInfoIcon}</button><span class="setting-tooltip" id="preview-price-help" role="tooltip">${escapeHTML(control.can_optimize_schedule
+        ?this.t('ThermalPilot favors cheaper heating periods. Each period must meet the Minimum flexible heating run setting ({minutes} min).').replace('{minutes}',minimumRun)
+        :this.t('Select a variable electricity price source for optimization.'))}</span></span></div></div>`:''}<p class="note" data-timing-note>${escapeHTML(this.t('Automatic control resumes when the session ends.'))}</p>${!control.enabled?`<p class="note">${escapeHTML(this.t('Enable confirmed live control before starting a session.'))}</p>`:''}<p role="alert" hidden></p><p class="status" role="status" data-preview-result hidden></p><footer>${mode==='heat'?`<button type="button" class="cancel-schedule" hidden>${this.t('Cancel schedule')}</button>`:''}<button type="button" class="stop" ${session?'':'hidden'}>${escapeHTML(this.t('Stop session'))}</button><button value="cancel" data-dismiss formnovalidate>${escapeHTML(this.t('Cancel'))}</button><button type="button" class="start" ${!canStart?'disabled':''}>${escapeHTML(this.t(same?'Update session':mode==='heat'?'Start heating':'Start cooling'))}</button></footer></form>`;
+    const timing=dialog.querySelector('[name=timing]');
+    const deadline=dialog.querySelector('[name=deadline]');
+    const deadlineHour=dialog.querySelector('[name=deadline-hour]');
+    const deadlineMinute=dialog.querySelector('[name=deadline-minute]');
+    const asLocalValue=date=>{
+      const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
+      return local.toISOString().slice(0,16);
+    };
+    const isScheduled=()=>Boolean(timing?.checked);
+    const action=dialog.querySelector('.start');
+    let startAction=action.textContent;
+    const submitResult=dialog.querySelector('[data-preview-result]');
+    const alert=dialog.querySelector('[role=alert]');
+    const cancelSchedule=dialog.querySelector('.cancel-schedule');
+    const dismiss=dialog.querySelector('[data-dismiss]');
+    const dismissLabel=dismiss.textContent;
+    const showSavedSchedule=(cancelled=false)=>{
+      submitResult.hidden=!savedSchedule&&!cancelled;
+      if(cancelSchedule)cancelSchedule.hidden=!savedSchedule;
+      dismiss.textContent=savedSchedule?this.t('Close'):dismissLabel;
+      if(cancelled){
+        submitResult.textContent=this.t('Schedule cancelled');
+      }else if(savedSchedule){
+        const {target,deadline,optimize}=savedSchedule;
+        const date=new Intl.DateTimeFormat(this.settings.language,{dateStyle:'short',timeStyle:'short'}).format(deadline*1000);
+        const temperature=new Intl.NumberFormat(this.settings.language).format(target);
+        submitResult.textContent=this.t('Scheduled')+' · '+temperature+' °C · '+date
+          +(optimize?' · '+this.t('Price optimization enabled'):'');
+      }
+    };
+    const updateAction=()=>{
+      action.textContent=isScheduled()
+        ?(savedSchedule?this.t('Update schedule'):this.t('Schedule heating'))
+        :startAction;
+    };
+    const changeSchedule=async(request,cancelled=false)=>{
+      if(savingSchedule)return;
+      savingSchedule=true;
+      alert.hidden=true;
+      action.disabled=true;
+      cancelSchedule.disabled=true;
+      const stop=dialog.querySelector('.stop');
+      stop.disabled=true;
+      try{
+        const result=await this.call('manual',{room_id:id,...request});
+        this.info.manual_controls=result.manual_controls;
+        const current=result.manual_controls[id];
+        savedSchedule=current.schedule??null;
+        scheduleChanged=true;
+        if(!cancelled){
+          dialog.close();
+          return;
+        }
+        if(!current.session){
+          dialog.querySelector('[data-current-session]').hidden=true;
+          stop.hidden=true;
+          startAction=this.t('Start heating');
+        }
+        dialog.querySelector('[data-current-activity]').textContent=this.manualControlStatus(id).text;
+        updateAction();
+        showSavedSchedule(cancelled);
+        this.render();
+        (canStart?action:dismiss).focus();
+      }catch(error){
+        alert.textContent=error?.code==='invalid_manual_session'&&error.message
+          ?this.t(error.message):this.t('Unable to change the manual session. Check the connection and current control settings.');
+        alert.hidden=false;
+      }finally{
+        savingSchedule=false;
+        action.disabled=!canStart;
+        cancelSchedule.disabled=false;
+        stop.disabled=false;
+      }
+    };
+    if(deadline){
+      const quarterHour=15*60000;
+      const nextQuarter=Math.ceil(Date.now()/quarterHour)*quarterHour;
+      deadline.min=asLocalValue(new Date()).slice(0,10);
+      const [date,time]=asLocalValue(new Date(savedSchedule?savedSchedule.deadline*1000:nextQuarter+2*3600000)).split('T');
+      const [hour,minute]=time.split(':');
+      deadline.value=date;
+      deadlineHour.value=hour;
+      deadlineMinute.value=minute;
+      if(savedSchedule){
+        timing.checked=true;
+        dialog.querySelector('[name=target]').value=String(savedSchedule.target);
+        dialog.querySelector('[name=optimize]').checked=savedSchedule.optimize;
+      }
+      const updateTiming=()=>{
+        const scheduled=isScheduled();
+        deadline.closest('fieldset').hidden=!scheduled;
+        dialog.querySelector('[data-duration-field]').hidden=scheduled;
+        dialog.querySelector('[data-target-field]').hidden=!scheduled&&!needsTarget;
+        dialog.querySelector('[data-deadline-options]').hidden=!scheduled;
+        dialog.querySelector('.fields').style.gridTemplateColumns=scheduled||needsTarget?'':'1fr';
+        dialog.querySelector('[data-timing-note]').hidden=scheduled;
+        updateAction();
+        if(!savedSchedule)submitResult.hidden=true;
+        alert.hidden=true;
+      };
+      timing.addEventListener('change',updateTiming);
+      cancelSchedule.addEventListener('click',()=>changeSchedule({mode:'cancel_schedule'},true));
+      updateTiming();
+      showSavedSchedule();
+    }
     const submit=async(stop=false)=>{
-      const input=dialog.querySelector('input');
+      if(savingSchedule||(!stop&&!canStart))return;
+      const scheduled=!stop&&isScheduled();
+      const input=dialog.querySelector('[name=target]');
       const alert=dialog.querySelector('[role=alert]');
-      if(!stop&&needsTarget){
+      if(!stop&&(needsTarget||scheduled)){
         const temperature=Number(input.value);
         const format=new Intl.NumberFormat(this.settings.language||'en',{maximumFractionDigits:2});
         let validation='';
@@ -1227,6 +1378,18 @@ class ThermalPilotPanel extends HTMLElement {
         }
         input.removeAttribute('aria-invalid');alert.hidden=true;
       }
+      if(scheduled){
+        const targetTime=`${deadline.value}T${deadlineHour.value}:${deadlineMinute.value}`;
+        const targetDate=new Date(targetTime);
+        if(!['00','15','30','45'].includes(deadlineMinute.value)||!Number.isFinite(+targetDate)
+            ||+targetDate<=Date.now()||asLocalValue(targetDate)!==targetTime){
+          alert.hidden=false;alert.textContent=this.t('Choose a target time in the future.');
+          deadline.setAttribute('aria-invalid','true');deadline.focus();return;
+        }
+        deadline.removeAttribute('aria-invalid');
+        return changeSchedule({mode:'schedule_heat',target:Number(input.value),deadline:targetDate.toISOString(),
+          optimize:!!control.can_optimize_schedule&&dialog.querySelector('[name=optimize]').checked});
+      }
       dialog.querySelectorAll('button').forEach(button=>{button.disabled=true;});
       try{
         const result=await this.call('manual',{room_id:id,mode:stop?'stop':mode,...(stop?{}:{minutes:Number(dialog.querySelector('select').value),...(needsTarget?{target:Number(input.value)}:{})})});
@@ -1235,14 +1398,28 @@ class ThermalPilotPanel extends HTMLElement {
       }catch(error){
         const alert=dialog.querySelector('[role=alert]');alert.hidden=false;alert.textContent=this.t('Unable to change the manual session. Check the connection and current control settings.');
         dialog.querySelectorAll('button').forEach(button=>{button.disabled=false;});
-        if(!control.enabled)dialog.querySelector('.start').disabled=true;
+        if(!canStart)dialog.querySelector('.start').disabled=true;
       }
     };
     dialog.querySelector('.start').addEventListener('click',()=>submit());
     dialog.querySelector('.stop')?.addEventListener('click',()=>submit(true));
     dialog.querySelector('form').addEventListener('submit',event=>{if(event.submitter?.classList.contains('close')||event.submitter?.value==='cancel')return;event.preventDefault();submit();});
-    dialog.addEventListener('close',()=>{dialog.remove();if(this.manualDialog===dialog)this.manualDialog=null;trigger?.focus();},{once:true});
-    document.body.append(dialog);dialog.showModal();
+    document.body.append(dialog);
+    const cleanHelp=this.bindSettingTooltips(dialog);
+    dialog.addEventListener('close',()=>{
+      cleanHelp?.();
+      dialog.remove();
+      if(this.manualDialog===dialog)this.manualDialog=null;
+      if(scheduleChanged){
+        this.render();
+        const replacement=[...this.shadowRoot.querySelectorAll('[data-manual-id][data-manual-mode="heat"]')]
+          .find(button=>button.dataset.manualId===id);
+        replacement?.focus();
+      }else{
+        trigger?.focus();
+      }
+    },{once:true});
+    dialog.showModal();
   }
   async call(type,extra={}){return this._hass.callWS({type:`thermal_pilot/${type}`,entry_id:this.entry,...extra});}
   cancelPanelLoads(){
@@ -1277,8 +1454,13 @@ class ThermalPilotPanel extends HTMLElement {
       if(this.panelLoad!==request)return;
       this.info=response;this.settings=structuredClone(response.settings);this.zoneRoomDrafts={};
       clearTimeout(this.manualSessionTimer);
-      const manualEnds=Object.values(response.manual_controls||{}).map(control=>control.session?.ends*1000).filter(end=>end>Date.now());
-      if(manualEnds.length)this.manualSessionTimer=setTimeout(()=>this.load(),Math.max(1,Math.min(...manualEnds)-Date.now()+1000));
+      const manualDeadlines=Object.values(response.manual_controls||{}).flatMap(({session,schedule})=>[
+        session?.ends,schedule?.deadline,...(schedule?.window||[]),
+      ]).map(time=>time*1000).filter(time=>time>Date.now());
+      if(manualDeadlines.length){
+        const delay=Math.min(2_147_483_647,Math.min(...manualDeadlines)-Date.now()+1000);
+        this.manualSessionTimer=setTimeout(()=>this.load(),Math.max(1,delay));
+      }
       if(request.tab==='history'){
         this.loaded=true;this.message='';
         void this.loadHistory();
@@ -2558,7 +2740,7 @@ class ThermalPilotPanel extends HTMLElement {
   return `<style>${dashboard?garageRowPalette:''}
 .price-card{--tp-chart-card:color-mix(in srgb,#2196f3 7%,var(--card-background-color,#fff));--tp-chart-surface:color-mix(in srgb,var(--card-background-color,#fff) 85%,var(--tp-chart-card));--tp-track:color-mix(in srgb,var(--primary-text-color,#213547) 9%,var(--card-background-color,#fff));--tp-row:color-mix(in srgb,#008577 6%,var(--card-background-color,#fff));--tp-row-alt:color-mix(in srgb,#2196f3 6%,var(--card-background-color,#fff));--tp-fireplace:light-dark(#faede7,#352923);--tp-zone:color-mix(in srgb,#b58950 12%,var(--card-background-color,#fff));color:var(--primary-text-color,#213547)}
 .price-chart-viewport svg text{fill:var(--primary-text-color,#213547)}
-.manual-name{display:flex;align-items:center;gap:4px;font:600 13px system-ui;line-height:22px}.manual-label{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.manual-slot{display:flex;align-items:center;justify-content:center;width:24px;min-width:24px;height:22px}.manual-icon{display:flex;align-items:center;justify-content:center;width:24px;height:22px;box-sizing:border-box;padding:3px;border:0;background:transparent;border-radius:50%;color:#8b9ba2;cursor:pointer}.manual-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.manual-icon[data-manual-mode="heat"]:hover,.manual-icon[data-manual-mode="heat"].active{color:#d85345;background:#ffe1dc}.manual-icon[data-manual-mode="cool"]:hover,.manual-icon[data-manual-mode="cool"].active{color:#1689cc;background:#dceffc}.manual-icon[data-manual-mode="heat"].active svg{fill:currentColor}.manual-icon.manual-session{box-shadow:0 0 0 1.5px currentColor}.manual-icon:focus-visible{outline:2px solid var(--primary-color,#007f8b);outline-offset:1px}.manual-icon:disabled{opacity:.65;cursor:default}
+.manual-name{display:flex;align-items:center;gap:4px;font:600 13px system-ui;line-height:22px}.manual-label{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.manual-slot{display:flex;align-items:center;justify-content:center;width:24px;min-width:24px;height:22px}.manual-icon{display:flex;align-items:center;justify-content:center;width:24px;height:22px;box-sizing:border-box;padding:3px;border:0;background:transparent;border-radius:50%;color:#8b9ba2;cursor:pointer}.manual-icon svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round}.manual-icon[data-manual-mode="heat"]:hover,.manual-icon[data-manual-mode="heat"].active{color:#d85345;background:#ffe1dc}.manual-icon[data-manual-mode="cool"]:hover,.manual-icon[data-manual-mode="cool"].active{color:#1689cc;background:#dceffc}.manual-icon[data-manual-mode="heat"].active svg{fill:currentColor}.manual-icon.manual-session{box-shadow:0 0 0 1.5px currentColor}.manual-icon[data-manual-mode="heat"].pending-schedule{color:var(--primary-color,#007f8b);background:#1689cc18}.manual-icon[data-manual-mode="heat"].pending-schedule:hover{background:#1689cc30}.manual-icon:focus-visible{outline:2px solid var(--primary-color,#007f8b);outline-offset:1px}.manual-icon:disabled{opacity:.65;cursor:default}
 .chart-toolbar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px 20px;margin:12px 0}
 .chart-toolbar .history-period{margin-left:0}
 .history-plan-toggle{display:inline-flex;flex-direction:row;align-items:center;gap:8px;font-size:14px;cursor:pointer}
@@ -2623,7 +2805,7 @@ class ThermalPilotPanel extends HTMLElement {
     viewport.addEventListener('click',event=>{
       const manual=event.target.closest?.('[data-manual-id]');
       if(manual?.dataset?.manualId){
-        event.preventDefault();event.stopPropagation();
+        event.preventDefault();event.stopPropagation();hide();
         if(!manual.disabled)this.openManualSession(manual.dataset.manualId,manual.dataset.manualMode,manual);
         return;
       }
@@ -2660,11 +2842,12 @@ class ThermalPilotPanel extends HTMLElement {
     const y=Math.max(top+margin,Math.min(above>=top+margin?above:trigger.bottom+gap,top+height-margin-bounds.height));
     box.style.left=x+'px';box.style.top=y+'px';
   }
-  bindSettingTooltips(){
-    this.settingTooltipCleanup?.();
+  bindSettingTooltips(root=this.shadowRoot){
+    const panelTooltips=root===this.shadowRoot;
+    if(panelTooltips)this.settingTooltipCleanup?.();
     // Native title tooltips are inaccessible to touch users. Give badges the
     // same explicit popup as info buttons, preserving their full text safely.
-    const badges=this.shadowRoot.querySelectorAll('.room-heating[title],.room-forecast-badge[title],.room-learning[title],.retention-rating[title]');
+    const badges=root.querySelectorAll('.room-heating[title],.room-forecast-badge[title],.room-learning[title],.retention-rating[title]');
     for(const anchor of badges){
       const help=document.createElement('span'),box=document.createElement('span');
       help.className='setting-help native-tooltip-help';box.className='setting-tooltip';
@@ -2675,7 +2858,7 @@ class ThermalPilotPanel extends HTMLElement {
       anchor.setAttribute('role','button');anchor.setAttribute('aria-describedby',box.id);
       anchor.replaceWith(help);help.append(anchor,box);
     }
-    const helps=[...this.shadowRoot.querySelectorAll('.setting-help')];
+    const helps=[...root.querySelectorAll('.setting-help')];
     if(!helps.length)return;
     let active=null,pinned=null;
     const removers=[];
@@ -2700,7 +2883,7 @@ class ThermalPilotPanel extends HTMLElement {
     for(const help of helps){
       const anchor=anchorFor(help);anchor.setAttribute('aria-expanded','false');
       listen(help,'pointerenter',event=>{if(event.pointerType!=='touch'&&!pinned)show(help);});
-      listen(help,'pointerleave',()=>{if(active===help&&pinned!==help&&!help.contains(this.shadowRoot.activeElement))hide();});
+      listen(help,'pointerleave',()=>{if(active===help&&pinned!==help&&!help.contains((root.activeElement||document.activeElement)))hide();});
       listen(help,'focusin',()=>show(help));
       listen(help,'focusout',event=>{if(active===help&&pinned!==help&&!help.contains(event.relatedTarget))hide();});
       listen(help,'click',event=>{
@@ -2718,7 +2901,7 @@ class ThermalPilotPanel extends HTMLElement {
     const outside=event=>{
       if(active&&!event.composedPath().includes(active))hide();
     };
-    const escape=event=>{if(event.key==='Escape'&&active){hide();event.stopPropagation();}};
+    const escape=event=>{if(event.key==='Escape'&&active){hide();if(!panelTooltips)event.preventDefault();event.stopPropagation();}};
     const reposition=()=>{if(active)this.positionSettingTooltip(active);};
     listen(document,'pointerdown',outside,true);listen(document,'focusin',outside,true);
     listen(document,'keydown',escape);
@@ -2728,12 +2911,15 @@ class ThermalPilotPanel extends HTMLElement {
     }
     if(typeof ResizeObserver!=='undefined'){
       const observer=new ResizeObserver(reposition);
-      observer.observe(this);
+      observer.observe(panelTooltips?this:root);
       removers.push(()=>observer.disconnect());
     }
-    this.settingTooltipCleanup=()=>{
-      hide();removers.forEach(remove=>remove());this.settingTooltipCleanup=null;
+    const cleanup=()=>{
+      hide();removers.forEach(remove=>remove());
+      if(panelTooltips)this.settingTooltipCleanup=null;
     };
+    if(panelTooltips)this.settingTooltipCleanup=cleanup;
+    return cleanup;
   }
   openTemperatureHistory(event){
     const entity=event.target.closest?.('[data-temperature-history-entity]')?.dataset?.temperatureHistoryEntity;

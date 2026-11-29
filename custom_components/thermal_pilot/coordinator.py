@@ -31,6 +31,7 @@ from .shared_air import room_groups, coordinate_plans
 from .sources import PriceSourceReader, PRICE_SOURCE_CHOICES, temperature_celsius, temperature_state_celsius, forecast_temperature, read_weather
 from .model import Slot, garage_cycle_plan, number, stamp, initial_model, learn, learning_progress, response_lag, response_step, price_slots, plan, collection_state, thermostat_state, fallback_season, price_forecast_reserve, heat_retention, solar_signal, solar_facing, solar_enabled, floor_response_from_history
 from .model import water_heating_factor
+from .manual_schedule import PLANNING_SECONDS, QUARTER_SECONDS, heating_window
 
 _LOGGER = logging.getLogger(__name__)
 PLAN_REFRESH_INTERVAL = timedelta(minutes=5)
@@ -81,6 +82,8 @@ class PilotCoordinator(DataUpdateCoordinator):
         self.garage_door_warnings = {}
         self.garage_door_warning_deadlines = []
         self.manual_sessions = {}
+        self.manual_schedules = {}
+        self._manual_schedule_retry_at = None
         # Each retiring device resets its manual heating cycle on the first pass.
         self._manual_release_pending: dict[str, bool] = {}
         self.solar_heating = {}
@@ -126,7 +129,7 @@ class PilotCoordinator(DataUpdateCoordinator):
             self._invalidate_forecast_accuracy()
         self.settings = settings
         self.listen_sources()
-        if self.manual_sessions or self._manual_release_pending:
+        if self.manual_sessions or self.manual_schedules or self._manual_release_pending:
             now = dt_util.utcnow()
             self.retire_manual_sessions(now, self.configured_controllers())
             self.schedule_command_timer(now)
@@ -323,6 +326,14 @@ class PilotCoordinator(DataUpdateCoordinator):
                 future.append(stamp(rows[-1]['end']))
         for session in self.manual_sessions.values():
             future.append(datetime.fromtimestamp(session['ends'], now.tzinfo))
+        for schedule in self.manual_schedules.values():
+            deadlines = [schedule['deadline'], schedule['deadline'] - PLANNING_SECONDS]
+            if schedule.get('window'):
+                deadlines.extend(schedule['window'])
+            future.extend(datetime.fromtimestamp(deadline, now.tzinfo)
+                          for deadline in deadlines if deadline > now.timestamp())
+        if self._manual_schedule_retry_at is not None:
+            future.append(self._manual_schedule_retry_at)
         if self._manual_release_pending:
             future.append(now + MANUAL_RELEASE_RETRY)
         solar_candidate = self.solar_heating.get('candidate')
@@ -413,6 +424,8 @@ class PilotCoordinator(DataUpdateCoordinator):
         self.garage_door_warnings = saved.get('garage_door_warnings', {})
         self.models = saved.get('models', {})
         self.manual_sessions = saved.get('manual_sessions', {})
+        self.manual_schedules = saved.get('manual_schedules', {})
+        self._manual_schedule_retry_at = None
         self._manual_release_pending.clear()
         self.away = saved.get('away', {})
         self.heating_assistance = saved.get('heating_assistance', {})
@@ -669,7 +682,8 @@ class PilotCoordinator(DataUpdateCoordinator):
         return {'garage_door_warnings':self.garage_door_warnings,'away':self.away,'heating_assistance':self.heating_assistance,'solar_heating':self.solar_heating,'manual_sessions':self.manual_sessions,'models':self.models,'season':self.season,'zone_seasons':self.air_control.zone_seasons,'pump_thermal_modes':self.air_control.thermal_modes,'pump_reversals':self.air_control.reversals,
                 'applied_season_targets':self.applied_season_targets,
                 'fingerprints':self.config_fingerprint,'sensor_health':self.sensor_health,'managed_rooms':self.managed_rooms,'fallback_state':self.fallback_state,
-                'heating_sessions':self.session_plans,'fireplace_surfaces':self.fireplace_surfaces}
+                'heating_sessions':self.session_plans,'fireplace_surfaces':self.fireplace_surfaces,
+                'manual_schedules':self.manual_schedules}
 
     def fireplace_surface_temperature(self, entity, now):
         """Use the same range and freshness rules for planning and the chart."""
@@ -1715,6 +1729,8 @@ class PilotCoordinator(DataUpdateCoordinator):
                     minimum = number(state.attributes.get('min_temp'), 5)
                     maximum = number(state.attributes.get('max_temp'), 35)
                     step = number(state.attributes.get('target_temp_step'), .5)
+                    if step <= 0:
+                        step = .5
                 # Maintenance bounds are deliberately overridden for garages;
                 # ordinary rooms still respect their configured temperature range.
                 if not room.get('is_garage'):
@@ -1740,7 +1756,7 @@ class PilotCoordinator(DataUpdateCoordinator):
             cool_limits = limits.get('cool', heat_limits)
             target_required = air or not room_water_distribution(room, self.settings)
             session = self.manual_sessions.get(room['id'])
-            if session and not target_required:
+            if session and not target_required and not session.get('scheduled'):
                 session = {**session, 'target': room['garage_maximum'] if garage_thermostat(room) else min(self.settings['maximum'], room['baseline'] + self.settings['boost'])}
             # Flat bounds remain a compatibility envelope for an older frontend;
             # current clients choose the requested mode's individual bounds.
@@ -1753,6 +1769,9 @@ class PilotCoordinator(DataUpdateCoordinator):
                 'heat_target': min(heat_limits['maximum'], max(heat_limits['minimum'], target)),
                 'cool_target': min(cool_limits['maximum'], max(cool_limits['minimum'], room.get('zone_cooling_target', 24))),
                 'session': session,
+                'schedule': deepcopy(self.manual_schedules.get(room['id'])),
+                'can_optimize_schedule': self.manual_schedule_prices_available(),
+                'minimum_run_minutes': self.settings['minimum_run_minutes'],
                 'enabled': bool(self.live_enabled() and self.settings['heating_enabled']
                                 and room.get('zone_control_enabled', True)
                                 and self._plan_settings == self.settings
@@ -1760,45 +1779,81 @@ class PilotCoordinator(DataUpdateCoordinator):
             }
         return controls
 
-    async def set_manual_session(self, room_id, mode, minutes, target, now):
+    def manual_schedule_prices_available(self):
+        return bool(self.settings['price_entity'] and self.settings['price_entity'] != 'static')
+
+    async def set_manual_session(self, room_id, mode, minutes, target, now, *, deadline=None, optimize=False):
         """Persist an explicit timed override before reconciling device commands.
 
         The websocket handler holds backup_lock, as do refresh and timer paths.
         A session owns one controller, including all members of a shared zone.
         """
         control = self.manual_controls().get(room_id)
-        if control is None:
+        if control is None and not (mode in ('stop', 'cancel_schedule') and room_id in self.manual_schedules):
             raise ValueError('Manual control is unavailable for this room.')
         sessions = deepcopy(self.manual_sessions)
-        if mode == 'stop':
-            if room_id in sessions:
+        schedules = deepcopy(self.manual_schedules)
+        if mode in ('stop', 'cancel_schedule'):
+            schedules.pop(room_id, None)
+            if room_id in sessions and (mode == 'stop' or sessions[room_id].get('scheduled')):
                 # Leave expiry visible to reconciliation so garage hysteresis
                 # resets to standby rather than latching the manual Heat mode.
                 sessions[room_id]['ends'] = now.timestamp()
         else:
             if not control['enabled']:
                 raise ValueError('Enable confirmed live control before starting a session.')
-            if mode not in control['modes']:
-                raise ValueError('This device does not support the requested mode.')
-            duration = number(minutes)
-            temperature = (number(target) if control['target_required'] else control['heat_target'])
-            if duration is None or not 1 <= duration <= 1440:
-                raise ValueError('Choose a duration between 1 minute and 24 hours.')
-            limits = control['limits'][mode]
-            if temperature is None or not limits['minimum'] <= temperature <= limits['maximum']:
-                raise ValueError('Choose a temperature within the displayed limits.')
-            sessions[room_id] = {
-                'mode': mode, 'target': temperature, 'started': now.timestamp(),
-                'ends': now.timestamp() + duration * 60, 'entity': control['entity'],
-            }
-        await self.store.async_save({**self.storage_data(), 'manual_sessions': sessions})
+            if mode == 'schedule_heat':
+                room = self.configured_controllers()[room_id]
+                target_time = stamp(deadline)
+                temperature = number(target)
+                limits = control['limits'].get('heat')
+                if not limits:
+                    raise ValueError('This device does not support the requested mode.')
+                if (target_time is None or target_time <= now or target_time.minute % 15
+                        or target_time.second or target_time.microsecond):
+                    raise ValueError('Choose a future target time on a quarter hour.')
+                if temperature is None or not limits['minimum'] <= temperature <= limits['maximum']:
+                    raise ValueError('Choose a temperature within the displayed limits.')
+                steps = (temperature - limits['minimum']) / limits['step']
+                if abs(steps - round(steps)) > 1e-6:
+                    raise ValueError('Choose a temperature supported by the thermostat step.')
+                if optimize and not self.manual_schedule_prices_available():
+                    raise ValueError('Select a variable electricity price source for optimization.')
+                if optimize and (target_time - now).total_seconds() < self.settings['minimum_run_minutes'] * 60:
+                    raise ValueError('The target time leaves less than one minimum heating run.')
+                schedules[room_id] = {'target': temperature, 'deadline': target_time.timestamp(),
+                                      'optimize': optimize, 'entity': control['entity'],
+                                      'sensor': room['temperature_entity'], 'window': None}
+                if room_id in sessions:
+                    sessions[room_id]['ends'] = now.timestamp()
+            else:
+                self.set_immediate_session(sessions, room_id, control, mode, minutes, target, now)
+                schedules.pop(room_id, None)
+        await self.store.async_save({**self.storage_data(), 'manual_sessions': sessions,
+                                     'manual_schedules': schedules})
         self.manual_sessions = sessions
-        if mode != 'stop':
+        self.manual_schedules = schedules
+        if mode in ('heat', 'cool'):
             self._manual_release_pending.pop(control['entity'], None)
         control_now = max(now, dt_util.utcnow())
         self.arm_command_timer(self.data or {}, control_now)
         await self._update_command_state(control_now)
         return self.manual_controls()
+
+    def set_immediate_session(self, sessions, room_id, control, mode, minutes, target, now):
+        if mode not in control['modes']:
+            raise ValueError('This device does not support the requested mode.')
+        duration = number(minutes)
+        temperature = (number(target) if control['target_required'] else control['heat_target'])
+        if duration is None or not 1 <= duration <= 1440:
+            raise ValueError('Choose a duration between 1 minute and 24 hours.')
+        limits = control['limits'][mode]
+        if temperature is None or not limits['minimum'] <= temperature <= limits['maximum']:
+            raise ValueError('Choose a temperature within the displayed limits.')
+        sessions[room_id] = {
+            'mode': mode, 'target': temperature, 'started': now.timestamp(),
+            'ends': now.timestamp() + duration * 60, 'entity': control['entity'],
+        }
 
     def live_enabled(self):
         return electric_heating(self.settings) and (not self.settings['simulation_enabled']) and self.settings.get('live_control_confirmed', False)
@@ -2191,15 +2246,86 @@ class PilotCoordinator(DataUpdateCoordinator):
         return {room['id']: room for room in resolved_rooms(self.settings) + zone_rooms(self.settings)
                 if room.get('heat_control') != 'zone_member'}
 
+    async def reconcile_manual_schedules(self, now, data, configured, plan_is_current):
+        """Persist pending windows and active overrides before publishing device commands."""
+        if not self.manual_schedules:
+            return
+        schedules = deepcopy(self.manual_schedules)
+        sessions = deepcopy(self.manual_sessions)
+        current = now.timestamp()
+        enabled = self.live_enabled() and self.settings['heating_enabled']
+        controls = self.manual_controls() if enabled else {}
+        outdoor = self.value(self.settings['outdoor_entity'])
+        prices = data.get('price_chart', [])
+        for room_id, schedule in list(schedules.items()):
+            room = configured.get(room_id)
+            session = sessions.get(room_id)
+            deadline = schedule['deadline']
+            invalid = (not enabled or not room or not room_electric(room, self.settings)
+                       or not room.get('zone_control_enabled', True)
+                       or room['thermostat'] != schedule['entity']
+                       or room['temperature_entity'] != schedule['sensor'])
+            limits = controls.get(room_id, {}).get('limits', {}).get('heat')
+            if limits and not limits['minimum'] <= schedule['target'] <= limits['maximum']:
+                invalid = True
+            if invalid or deadline <= current:
+                schedules.pop(room_id)
+                if session and session.get('scheduled'):
+                    session['ends'] = min(session['ends'], current)
+                continue
+            if session and session['ends'] > current:
+                continue
+            if not plan_is_current or deadline - current > PLANNING_SECONDS:
+                continue
+
+            state = self.hass.states.get(room['thermostat'])
+            air = air_room(room, self.settings) or garage_thermostat(room)
+            temperature = (zone_temperature(self.hass, room, self.settings)[0] if air
+                           else self.value(room['temperature_entity']))
+            if temperature is None or outdoor is None or not limits or state.state in ('unavailable', 'unknown'):
+                schedule['window'] = None
+                continue
+            minimum = (self.settings['minimum_run_minutes'] * 60 if schedule['optimize'] else 0)
+            window = schedule['window']
+            if window and 0 <= current - window[0] < 2 and window[1] < current + minimum <= deadline:
+                # Timer delivery is rarely exact to the millisecond. Extend
+                # the end instead of issuing a command shorter than the minimum.
+                window[1] = current + minimum
+            if not window or current < window[0] or window[1] - current < minimum or window[1] <= current:
+                effective = room_settings(room, self.settings)
+                model = self.models.get(room_id) or initial_model(effective)
+                gain_factor = (water_heating_factor(data.get('water'), temperature)
+                               if room_water_distribution(room, self.settings) else 1.)
+                estimate = heating_window(current, deadline, temperature, schedule['target'], outdoor,
+                                          model, response_lag(effective, model), gain_factor, minimum,
+                                          prices, schedule['optimize'] and self.manual_schedule_prices_available())
+                window = list(estimate) if estimate else None
+                schedule['window'] = window
+            if window and window[0] <= current < window[1]:
+                sessions[room_id] = {'mode': 'heat', 'target': schedule['target'],
+                                     'started': current, 'ends': window[1],
+                                     'entity': schedule['entity'], 'scheduled': True}
+
+        if schedules != self.manual_schedules or sessions != self.manual_sessions:
+            await self.store.async_save({**self.storage_data(), 'manual_schedules': schedules,
+                                         'manual_sessions': sessions})
+            self.manual_schedules = schedules
+            self.manual_sessions = sessions
+
     def retire_manual_sessions(self, now: datetime, configured: dict[str, dict[str, Any]]) -> None:
         """Retire invalid overrides immediately, even if replanning fails."""
         enabled = self.live_enabled() and self.settings['heating_enabled']
         for room_id, session in list(self.manual_sessions.items()):
             room = configured.get(room_id)
+            schedule = self.manual_schedules.get(room_id)
+            schedule_changed = session.get('scheduled') and (
+                not schedule or not room or schedule['sensor'] != room['temperature_entity']
+            )
             if (session['ends'] <= now.timestamp() or not enabled or room is None
                     or room['thermostat'] != session['entity']
                     or not room.get('zone_control_enabled', True)
                     or not room_electric(room, self.settings)
+                    or schedule_changed
                     or (garage_thermostat(room) and session['mode'] != 'heat')):
                 self.manual_sessions.pop(room_id)
                 self._manual_release_pending[session['entity']] = True
@@ -2225,10 +2351,20 @@ class PilotCoordinator(DataUpdateCoordinator):
         self._air_was_live = live
         plan_is_current = (self._plan_settings if plan_settings is None else plan_settings) == self.settings
         configured = self.configured_controllers()
+        schedule_errors = []
+        try:
+            await self.reconcile_manual_schedules(now, data, configured, plan_is_current)
+            self._manual_schedule_retry_at = None
+        except OSError:
+            # An update that cannot be persisted must not start heat or prevent
+            # independent timed overrides from expiring.
+            _LOGGER.warning('Could not save scheduled heating state.', exc_info=True)
+            self._manual_schedule_retry_at = now + timedelta(seconds=10)
+            schedule_errors.append('Unable to change the manual session. Check the connection and current control settings.')
         self.retire_manual_sessions(now, configured)
         pending = self._manual_release_pending
         manual_reconciliation = bool(pending)
-        release_errors = await self.release_managed_rooms(now, save=not manual_reconciliation)
+        release_errors = schedule_errors + await self.release_managed_rooms(now, save=not manual_reconciliation)
         if pending:
             # Removed or released controllers no longer own a device to reconcile.
             owned = set(self.managed_rooms)
@@ -2389,7 +2525,7 @@ class PilotCoordinator(DataUpdateCoordinator):
                     fallback.remove(room['name'])
             manual = self.manual_sessions.get(room['id'])
             if manual and self.value(room['temperature_entity']) is not None:
-                if uses_water:
+                if uses_water and not manual.get('scheduled'):
                     # A manual hydronic session is the usual configured boost,
                     # held for the requested duration, not a separate setpoint.
                     target = min(snapshot['maximum'], room['baseline'] + snapshot['boost'])

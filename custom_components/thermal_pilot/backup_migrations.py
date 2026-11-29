@@ -89,6 +89,7 @@ def normalize_learning(raw, settings):
     # Old plans may refer to different devices or heating that never took place.
     state.pop('heating_sessions', None)
     state.pop('manual_sessions', None)
+    state.pop('manual_schedules', None)
     state.pop('solar_heating', None)
     state.pop('heating_assistance', None)
     state.pop('fireplace_surfaces', None)

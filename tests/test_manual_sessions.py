@@ -15,6 +15,24 @@ from thermal_pilot.coordinator import PilotCoordinator
 from thermal_pilot.const import DEFAULTS, ROOM_DEFAULTS, ZONE_DEFAULTS
 from thermal_pilot.air_control import AirHeatPumpControl
 from thermal_pilot.backup_migrations import normalize_learning
+from thermal_pilot.manual_schedule import heating_window
+
+
+class ManualSchedulePlanningTests(unittest.TestCase):
+    def test_optimized_window_prefers_cheaper_time_and_respects_minimum(self):
+        prices = [
+            {'start': (now + timedelta(hours=index)).isoformat(),
+             'end': (now + timedelta(hours=index + 1)).isoformat(),
+             'price': price}
+            for index, price in enumerate((30, 5, 35, 40))
+        ]
+        args = (now.timestamp(), (now + timedelta(hours=4)).timestamp(), 18, 19, 16,
+                {'loss': .005, 'gain': 2}, .15, 1., 3600)
+        self.assertEqual(heating_window(*args, prices, True),
+                         (now.timestamp() + 3600, now.timestamp() + 7200))
+        self.assertEqual(heating_window(*args, [], True),
+                         (now.timestamp() + 10800, now.timestamp() + 14400))
+        self.assertIsNone(heating_window(args[1] - 1800, *args[1:], prices, True))
 
 
 class ManualSessionTests(unittest.IsolatedAsyncioTestCase):
@@ -52,6 +70,75 @@ class ManualSessionTests(unittest.IsolatedAsyncioTestCase):
     async def start(self, room='garage', mode='heat', minutes=120, target=18):
         async with self.coordinator.backup_lock:
             return await self.coordinator.set_manual_session(room, mode, minutes, target, now)
+
+    async def schedule(self, room='garage', *, end=None, target=18, optimize=False):
+        end = end or now + timedelta(hours=2)
+        async with self.coordinator.backup_lock:
+            return await self.coordinator.set_manual_session(
+                room, 'schedule_heat', 120, target, now, deadline=end.isoformat(), optimize=optimize,
+            )
+
+    async def test_schedule_replaces_existing_session_and_can_be_cancelled(self):
+        await self.start()
+        controls = await self.schedule(end=now + timedelta(days=4))
+        self.assertIsNone(controls['garage']['session'])
+        self.assertIsNotNone(controls['garage']['schedule'])
+        self.assertNotIn('garage', self.coordinator.manual_sessions)
+        self.assertEqual(self.coordinator.data['rooms']['garage']['pump_suggestion']['mode'], 'fan_only')
+        controls = await self.start(mode='cancel_schedule')
+        self.assertIsNone(controls['garage']['schedule'])
+        self.assertEqual(self.coordinator.store.saved['manual_schedules'], {})
+
+    async def test_restart_starts_saved_window_and_expiry_releases_it(self):
+        self.hass.states['sensor.garage'].state = '16'
+        self.coordinator.models['garage'].update(loss=.005, gain=3)
+        control = (await self.schedule(optimize=True))['garage']
+        start, end = control['schedule']['window']
+        self.assertGreater(start, now.timestamp())
+        self.assertGreaterEqual(end - start, 3600)
+        self.assertIsNone(control['session'])
+
+        restored = PilotCoordinator(self.hass, self.entry)
+        restored.store.saved = deepcopy(self.coordinator.store.saved)
+        await restored.load()
+        restored.data = deepcopy(self.coordinator.data)
+        restored._plan_settings = deepcopy(restored.settings)
+        from datetime import datetime
+        at_start = datetime.fromtimestamp(start, now.tzinfo)
+        with patch('thermal_pilot.coordinator.dt_util.utcnow', return_value=at_start):
+            await restored.update_command_state(at_start)
+        self.assertTrue(restored.manual_sessions['garage']['scheduled'])
+        self.assertEqual(restored.data['rooms']['garage']['pump_suggestion']['target'], 18)
+        self.assertGreaterEqual(restored.manual_sessions['garage']['ends'] - start, 3600)
+        at_deadline = datetime.fromtimestamp(control['schedule']['deadline'], now.tzinfo)
+        with patch('thermal_pilot.coordinator.dt_util.utcnow', return_value=at_deadline):
+            await restored.update_command_state(at_deadline)
+        self.assertNotIn('garage', restored.manual_sessions)
+        self.assertNotIn('garage', restored.manual_schedules)
+
+    async def test_scheduled_hydronic_target_uses_requested_temperature(self):
+        controls = await self.schedule('floor', target=22.5, end=now + timedelta(minutes=30))
+        self.assertFalse(controls['floor']['target_required'])
+        self.assertEqual(controls['floor']['session']['target'], 22.5)
+        self.assertEqual(self.coordinator.control.results['floor'], 22.5)
+        await self.start('floor', mode='stop')
+        self.assertIsNone(self.coordinator.manual_controls()['floor']['schedule'])
+
+    async def test_scheduling_rejects_invalid_deadline_and_does_not_replace_active_session(self):
+        await self.start()
+        with self.assertRaisesRegex(ValueError, 'quarter hour'):
+            await self.schedule(end=now + timedelta(minutes=17))
+        with self.assertRaisesRegex(ValueError, 'less than one minimum'):
+            await self.schedule(end=now + timedelta(minutes=30), optimize=True)
+        self.assertIn('garage', self.coordinator.manual_sessions)
+        self.assertEqual(self.coordinator.manual_schedules, {})
+
+    async def test_pausing_heating_clears_pending_schedules(self):
+        await self.schedule(end=now + timedelta(days=4))
+        self.coordinator.update_settings({**self.coordinator.settings, 'heating_enabled': False})
+        await self.coordinator.update_command_state(now)
+        self.assertIsNone(self.coordinator.manual_controls()['garage']['schedule'])
+        self.assertEqual(self.coordinator.store.saved['manual_schedules'], {})
 
     async def test_floor_room_heat_and_early_stop_restore_automatic_target(self):
         controls = await self.start('floor', target=99)

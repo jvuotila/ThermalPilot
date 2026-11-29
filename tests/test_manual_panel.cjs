@@ -12,10 +12,22 @@ class Control{
  focus(){this.focused=true;}
 }
 class Dialog extends Control{
- constructor(){super();this.fields={input:new Control('18'),select:new Control('60'),'.start':new Control(),'.stop':new Control(),form:new Control(),'[role=alert]':{hidden:true,textContent:''}};}
+ constructor(){
+  super();
+  this.fields={input:new Control('18'),select:new Control('60'),'.start':new Control(),'.stop':new Control(),form:new Control(),'[role=alert]':{hidden:true,textContent:''}};
+  for(const selector of ['[data-dismiss]','[data-preview-result]','[name=timing]','[name=deadline]','[name=deadline-hour]','[name=deadline-minute]','[name=optimize]','.cancel-schedule','[data-duration-field]','[data-target-field]','[data-deadline-options]','.fields','[data-timing-note]','[data-current-activity]','[data-current-session]']){
+   this.fields[selector]=new Control();
+   this.fields[selector].style={};
+   this.fields[selector].closest=()=>this.fields[selector];
+  }
+ }
  setAttribute(){}
- querySelector(selector){if(selector==='input'&&!this.innerHTML.includes('name="target"'))return null;return this.fields[selector];}
- querySelectorAll(){return [this.fields['.start'],this.fields['.stop']];}
+ querySelector(selector){
+  if(selector==='[name=target]')return this.fields.input;
+  if(selector==='[name=deadline]'&&!this.innerHTML.includes('name="deadline"'))return null;
+  return this.fields[selector];
+ }
+ querySelectorAll(selector){return selector==='button'?[this.fields['.start'],this.fields['.stop']]:[];}
  showModal(){this.open=true;}
  close(){this.open=false;this.handlers.close?.();}
  remove(){this.removed=true;}
@@ -30,6 +42,8 @@ vm.runInContext(readFrontendSource(path.join(__dirname,'../custom_components/the
  const requests=[];let refreshes=0,focused=0;
  panel._hass={callWS:async message=>{requests.push(message);return {manual_controls:{garage:control}};}};
  panel.load=async()=>{refreshes++;};
+ panel.render=()=>{};
+ panel.shadowRoot.querySelectorAll=()=>[];
  const trigger={focus:()=>focused++};
  control.entity='climate.garage';
  panel._hass.states={'climate.garage':{state:'heat',attributes:{hvac_action:'heating'}}};
@@ -74,10 +88,48 @@ vm.runInContext(readFrontendSource(path.join(__dirname,'../custom_components/the
  control.target_required=false;
  panel._hass.callWS=async message=>{requests.push(message);return {manual_controls:{garage:control}};};
  panel.openManualSession('garage','heat',trigger);dialog=panel.manualDialog;
- assert.doesNotMatch(dialog.innerHTML,/<input name="target"/);
- assert.equal(dialog.querySelector('input'),null);
+ assert.match(dialog.innerHTML,/<label data-target-field hidden>/);
  await dialog.fields['.start'].handlers.click();
  assert.equal(requests.at(-1).mode,'heat');assert.equal(requests.at(-1).target,undefined);
+ control.can_optimize_schedule=true;
+ control.minimum_run_minutes=75;
+ control.session={mode:'heat',target:18,ends:Date.now()/1000+3600};
+ panel._hass.callWS=async message=>{
+  requests.push(message);
+  if(message.mode==='schedule_heat'){
+   control.session=null;
+   control.schedule={deadline:Date.parse(message.deadline)/1000,target:message.target,optimize:message.optimize};
+  }else if(message.mode==='cancel_schedule'){
+   control.schedule=null;
+  }
+  return {manual_controls:{garage:control}};
+ };
+ panel.openManualSession('garage','heat',trigger);dialog=panel.manualDialog;
+ assert.match(dialog.innerHTML,/<span>Ajasta<\/span><input type="checkbox" name="timing" role="switch"/);
+ assert.match(dialog.innerHTML,/75 min/);
+ assert.match(dialog.innerHTML,/<option value="00">00<\/option><option value="15">15<\/option><option value="30">30<\/option><option value="45">45<\/option>/);
+ dialog.fields['[name=timing]'].checked=true;
+ dialog.fields['[name=timing]'].handlers.change();
+ dialog.fields['[name=optimize]'].checked=true;
+ const minute=dialog.fields['[name=deadline-minute]'].value;
+ dialog.fields['[name=deadline-minute]'].value='17';
+ await dialog.fields['.start'].handlers.click();
+ assert.equal(dialog.open,true);
+ assert.equal(requests.at(-1).mode,'heat');
+ dialog.fields['[name=deadline-minute]'].value=minute;
+ await dialog.fields['.start'].handlers.click();
+ assert.equal(requests.at(-1).mode,'schedule_heat');
+ assert.equal(requests.at(-1).target,18);
+ assert.equal(requests.at(-1).optimize,true);
+ assert.equal(new Date(requests.at(-1).deadline).getMinutes()%15,0);
+ assert.equal(dialog.open,false);
+ assert.match(panel.manualChartName('Autotalli','garage',false,'black'),/data-chart-detail="Ajastettu lämmitys · Autotalli\nTavoiteaika: [^\n]+\nTavoitelämpötila: 18 °C"/);
+ panel.openManualSession('garage','heat',trigger);dialog=panel.manualDialog;
+ assert.equal(dialog.fields['[name=timing]'].checked,true);
+ assert.equal(dialog.fields['.cancel-schedule'].hidden,false);
+ await dialog.fields['.cancel-schedule'].handlers.click();
+ assert.equal(requests.at(-1).mode,'cancel_schedule');
+ assert.doesNotMatch(panel.manualChartName('Autotalli','garage',false,'black'),/pending-schedule/);
  console.log('Manual validation passed: requested-mode limits, localized range/step errors and duration-only water-heating requests.');
  console.log('Manual dialog passed: heating/cooling requests, early stop, validation, failure feedback, refresh and focus restoration.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

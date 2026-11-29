@@ -406,9 +406,11 @@ async def ws_reset(hass, connection, msg):
     vol.Required('type'): 'thermal_pilot/manual',
     vol.Required('entry_id'): str,
     vol.Required('room_id'): str,
-    vol.Required('mode'): vol.In(('heat', 'cool', 'stop')),
+    vol.Required('mode'): vol.In(('heat', 'cool', 'stop', 'schedule_heat', 'cancel_schedule')),
     vol.Optional('minutes', default=120): vol.Coerce(float),
     vol.Optional('target'): vol.Coerce(float),
+    vol.Optional('deadline'): str,
+    vol.Optional('optimize', default=False): bool,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -419,7 +421,8 @@ async def ws_manual(hass, connection, msg):
     try:
         async with coordinator.backup_lock:
             controls = await coordinator.set_manual_session(
-                msg['room_id'], msg['mode'], msg['minutes'], msg.get('target'), dt_util.utcnow()
+                msg['room_id'], msg['mode'], msg['minutes'], msg.get('target'), dt_util.utcnow(),
+                deadline=msg.get('deadline'), optimize=msg['optimize'],
             )
     except ValueError as error:
         connection.send_error(msg['id'], 'invalid_manual_session', str(error))
