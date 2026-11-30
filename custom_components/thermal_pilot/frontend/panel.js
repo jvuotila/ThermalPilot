@@ -670,6 +670,7 @@ class ThermalPilotPanel extends HTMLElement {
       const unsubscribe=await connection.subscribeMessage(data=>{
         if(this.notificationSubscription!==subscription)return;
         this.notificationData=data;
+        this.syncAutomaticAway(data.away_automatic);
         this.updateNotifications();
       },{type:'thermal_pilot/subscribe_notifications',entry_id:entryId});
       if(this.notificationSubscription===subscription)subscription.unsubscribe=unsubscribe;
@@ -678,6 +679,18 @@ class ThermalPilotPanel extends HTMLElement {
       // Keep the last panel snapshot available and retry on the next refresh.
       if(this.notificationSubscription===subscription)this.stopNotificationSubscription();
     }
+  }
+  syncAutomaticAway(enabled){
+    const saved=this.info?.settings;
+    if(typeof enabled!=='boolean'||!saved||!this.settings||saved.away_automatic===enabled)return;
+    const checkbox=this.shadowRoot.querySelector('[data-field="source.away_automatic"]');
+    const draft=checkbox?.checked??this.settings.away_automatic;
+    if(draft===saved.away_automatic){
+      this.settings.away_automatic=enabled;
+      if(checkbox)checkbox.checked=enabled;
+    }
+    saved.away_automatic=enabled;
+    if(!this.saving&&this.shadowRoot.querySelector('#settings'))this.updateUnsavedNotice(true);
   }
   stopNotificationSubscription(){
     const subscription=this.notificationSubscription;
@@ -1478,8 +1491,13 @@ class ThermalPilotPanel extends HTMLElement {
     try{
       const response=await this.call('get');
       if(this.panelLoad!==request)return;
+      const notificationsAtResponse=this.notificationData;
       await tpI18n.load(response.settings.language||'en');
       if(this.panelLoad!==request)return;
+      const liveAway=this.notificationData?.away_automatic;
+      if(notificationsAtResponse!==this.notificationData&&typeof liveAway==='boolean'){
+        response.settings.away_automatic=liveAway;
+      }
       this.info=response;this.settings=structuredClone(response.settings);this.zoneRoomDrafts={};
       clearTimeout(this.manualSessionTimer);
       const manualDeadlines=Object.values(response.manual_controls||{}).flatMap(({session,schedule})=>[
@@ -1693,7 +1711,6 @@ class ThermalPilotPanel extends HTMLElement {
         if(key==='heat_pump_cop_entity')return this.settings.house_heat_source==='air_to_water';
         if(key==='house_heated_floor')return ['water_floor','electric_floor','mixed','mixed_dry','other',undefined].includes(this.settings.house_distribution);
         if(key==='air_heat_target')return this.settings.air_use_fan_only!==false;
-        if(['away_zone','away_delay_hours'].includes(key)&&!this.settings.away_automatic)return false;
         if(['solar_start_kw','solar_stop_kw','solar_minimum_run_minutes'].includes(key)&&!this.settings.solar_power_entity)return false;
         if(key==='static_price')return staticPrice;
         if(['price_flex_threshold','price_flex_reduction'].includes(key))return Boolean(this.settings.price_entity)&&!staticPrice;
@@ -3371,8 +3388,8 @@ ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div clas
     const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
     return JSON.stringify(canonical(this.settings))!==JSON.stringify(canonical(this.info.settings));
   }
-  updateUnsavedNotice(){
-    this.capture();
+  updateUnsavedNotice(preserveEmptyLists=false){
+    this.capture(preserveEmptyLists);
     const unsaved=this.hasUnsavedSettings();
     const notice=this.shadowRoot.querySelector('#settings-unsaved');
     const cancel=this.shadowRoot.querySelector('#settings-cancel');
@@ -4013,7 +4030,7 @@ details{scroll-margin-block:16px}
       if(key==='zone_rooms'){const selected=new Set(values.filter(Boolean));this.settings.rooms.forEach(room=>{if(room.heating_zone_id===obj.id&&!selected.has(room.id))room.heating_zone_id='';});if(!selected.has(obj.main_room_id))obj.main_room_id=this.settings.rooms.find(room=>selected.has(room.id))?.id||'';}
       clearSaveMessage();this.render();
     });
-    settingsForm?.addEventListener('change',event=>{this.updateSourceReadings();if(event?.target?.closest?.('[data-entity-list]')?.dataset.entityList?.endsWith('.garage_door_entities')){this.capture(true);clearSaveMessage();this.render();return;}if((event?.target?.hasAttribute?.('data-zone-member')||event?.target?.hasAttribute?.('data-shared-air-member')||event?.target?.hasAttribute?.('data-fireplace-link'))){this.capture(true);clearSaveMessage();this.render();return;}if(['is_garage','garage_heat_source','garage_use_fan_only','air_use_fan_only','heat_control','thermostat','heating_zone_id','heating_priority','fireplace_entity','fireplace_circulation','heating_enabled','source_type','climate_mode'].some(key=>event?.target?.dataset?.field?.endsWith('.'+key))){this.capture();const field=event.target.dataset.field;const room=field.startsWith('room')?this.settings.rooms[Number(field.split('.')[0].slice(4))]:null;if(room?.is_garage&&['is_garage','thermostat'].some(key=>field.endsWith('.'+key))){const modes=this._hass.states[room.thermostat]?.attributes?.fan_modes||[];for(const [key,mode] of [['garage_fan_heat','high'],['garage_fan_idle','low'],['garage_fan_presence','medium']])if(!room[key]&&modes.includes(mode))room[key]=mode;}this.render();return;}if(['source.price_entity','source.transfer_tariff','source.nordpool_entry','source.solar_power_entity','source.away_automatic'].includes(event?.target?.dataset?.field)){this.capture();this.render();return;}if(event?.target?.dataset?.field==='source.fireplace_entity'){this.capture();this.render();return;}if(event?.target?.dataset?.field==='source.house_heat_source'){this.captureHouseHeatSource();clearSaveMessage();this.render();return;}if(event?.target?.dataset?.field==='source.language'){this.capture();this.render();return;}if(event?.target?.dataset?.field==='source.house_distribution'){this.capture();this.render();return;}clearSaveMessage();this.updateUnsavedNotice();if(event?.target?.dataset?.field?.endsWith('.solar_direction')){const exposure=event.target.closest('.room-card')?.querySelector('[data-solar-exposure]');if(exposure)exposure.hidden=event.target.value==='disabled';}});
+    settingsForm?.addEventListener('change',event=>{this.updateSourceReadings();if(event?.target?.closest?.('[data-entity-list]')?.dataset.entityList?.endsWith('.garage_door_entities')){this.capture(true);clearSaveMessage();this.render();return;}if((event?.target?.hasAttribute?.('data-zone-member')||event?.target?.hasAttribute?.('data-shared-air-member')||event?.target?.hasAttribute?.('data-fireplace-link'))){this.capture(true);clearSaveMessage();this.render();return;}if(['is_garage','garage_heat_source','garage_use_fan_only','air_use_fan_only','heat_control','thermostat','heating_zone_id','heating_priority','fireplace_entity','fireplace_circulation','heating_enabled','source_type','climate_mode'].some(key=>event?.target?.dataset?.field?.endsWith('.'+key))){this.capture();const field=event.target.dataset.field;const room=field.startsWith('room')?this.settings.rooms[Number(field.split('.')[0].slice(4))]:null;if(room?.is_garage&&['is_garage','thermostat'].some(key=>field.endsWith('.'+key))){const modes=this._hass.states[room.thermostat]?.attributes?.fan_modes||[];for(const [key,mode] of [['garage_fan_heat','high'],['garage_fan_idle','low'],['garage_fan_presence','medium']])if(!room[key]&&modes.includes(mode))room[key]=mode;}this.render();return;}if(['source.price_entity','source.transfer_tariff','source.nordpool_entry','source.solar_power_entity'].includes(event?.target?.dataset?.field)){this.capture();this.render();return;}if(event?.target?.dataset?.field==='source.fireplace_entity'){this.capture();this.render();return;}if(event?.target?.dataset?.field==='source.house_heat_source'){this.captureHouseHeatSource();clearSaveMessage();this.render();return;}if(event?.target?.dataset?.field==='source.language'){this.capture();this.render();return;}if(event?.target?.dataset?.field==='source.house_distribution'){this.capture();this.render();return;}clearSaveMessage();this.updateUnsavedNotice();if(event?.target?.dataset?.field?.endsWith('.solar_direction')){const exposure=event.target.closest('.room-card')?.querySelector('[data-solar-exposure]');if(exposure)exposure.hidden=event.target.value==='disabled';}});
     this.shadowRoot.querySelector('#settings-cancel')?.addEventListener('click',()=>this.discardSettingsChanges());
     settingsForm?.addEventListener('submit',async e=>{
       e.preventDefault();if(this.saving||this.backupBusy)return;this.capture();
@@ -4025,7 +4042,10 @@ details{scroll-margin-block:16px}
       if(saveButton)saveButton.textContent=this.t('Saving…');
       settingsForm.querySelectorAll('input,select,button').forEach(control=>control.disabled=true);
       try{
-        await this.call('save',{settings:this.settings,enable_live_control:enableLive});
+        const settings={...this.settings};
+        if(settings.away_automatic===this.info.settings?.away_automatic)delete settings.away_automatic;
+        const result=await this.call('save',{settings,enable_live_control:enableLive});
+        if(typeof result?.away_automatic==='boolean')this.settings.away_automatic=result.away_automatic;
         this.settings.live_control_confirmed=!this.settings.simulation_enabled;this.info.settings=structuredClone(this.settings);this.message=`Settings saved at ${new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}. Suggestions will update shortly.`;this.saveConfirmation=true;this.messageLevel='info';
         const confirmation=this.message;
         clearTimeout(this.saveMessageTimer);

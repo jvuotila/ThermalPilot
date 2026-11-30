@@ -363,6 +363,11 @@ location tracking correctly in Home Assistant first. Unknown or unavailable
 counts pause automatic absence detection and restore normal automatic targets.
 The confirmed absence timer survives restarts.
 
+After saving the presence zone, Home Assistant automations can turn the
+**Automatic away detection** switch on or off with `switch.turn_on` and
+`switch.turn_off`. The switch and the ThermalPilot panel share the saved
+setting. Calendar bookings still work when automatic detection is off.
+
 The header calendar icon opens a date-range calendar with start and end times.
 Picking dates fills in 08:00 for the start and 16:00 for the end. Both times
 can be changed. Absences spanning two to six calendar dates can repeat weekly.

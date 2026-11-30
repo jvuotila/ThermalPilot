@@ -1,0 +1,14 @@
+{
+  "entity": {
+    "switch": {
+      "automatic_away_detection": {
+        "name": "Automaattinen poissaolon tunnistus"
+      }
+    }
+  },
+  "exceptions": {
+    "automatic_away_requires_zone": {
+      "message": "Valitse kotivyöhyke ThermalPilotin asetuksissa ennen automaattisen poissaolon tunnistuksen käyttöönottoa."
+    }
+  }
+}

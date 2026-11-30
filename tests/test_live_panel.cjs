@@ -23,6 +23,29 @@ vm.createContext(context);vm.runInContext(readFrontendSource(path.join(__dirname
  assert.match(panel.shadowRoot.innerHTML,/Simulation only · scheduled targets are not applied/);
  await submit({preventDefault(){}});assert.equal(calls[1].payload.enable_live_control,false);assert.equal(panel.settings.live_control_confirmed,false);
  console.log('Live activation confirmation, cancellation and return-to-simulation tests passed.');
+ const awayPanel=new Component();
+ const requests=[];
+ awayPanel.tab='settings';
+ awayPanel.settings={rooms:[],away_automatic:false,simulation_enabled:true};
+ awayPanel.info={settings:structuredClone(awayPanel.settings),source_fields:[],room_fields:[]};
+ awayPanel.capture=()=>{};
+ awayPanel.call=async(type,{settings})=>{
+  assert.equal(type,'save');
+  requests.push(settings);
+  return {saved:true,away_automatic:settings.away_automatic??true};
+ };
+ awayPanel.render();
+ const save=submit;
+ await save({preventDefault(){}});
+ assert.equal(Object.hasOwn(requests[0],'away_automatic'),false);
+ assert.equal(awayPanel.info.settings.away_automatic,true);
+ assert.equal(awayPanel.settings.away_automatic,true);
+
+ awayPanel.settings.away_automatic=false;
+ await save({preventDefault(){}});
+ assert.equal(requests[1].away_automatic,false);
+ assert.equal(awayPanel.info.settings.away_automatic,false);
+ console.log('Saving other fields preserves automation changes and explicit away edits still save.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 (async()=>{

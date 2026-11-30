@@ -48,7 +48,7 @@ panel.settings.away_automatic=false;
 let markup=panel.settingsView();
 assert.ok(markup.indexOf('<h3>Away heating and cooling</h3>')>markup.indexOf('<h3>Solar power heating settings</h3>'));
 for(const key of ['away_temperature','away_cooling_temperature','away_automatic'])assert.match(markup,new RegExp(`data-field="source.${key}"`));
-for(const key of ['away_zone','away_delay_hours'])assert.doesNotMatch(markup,new RegExp(`data-field="source.${key}"`));
+for(const key of ['away_zone','away_delay_hours'])assert.match(markup,new RegExp(`data-field="source.${key}"`));
 panel.settings.away_automatic=true;markup=panel.settingsView();assert.match(markup,/data-field="source.away_delay_hours"/);assert.match(markup,/value="zone.home"/);
 const awayRows=markup.match(/<div class="away-settings-fields">([\s\S]*?)<\/div><\/div>/)[1].split('<div class="grid">').slice(1);
 assert.equal(awayRows.length,2);

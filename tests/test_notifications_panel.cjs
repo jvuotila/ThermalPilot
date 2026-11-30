@@ -113,6 +113,34 @@ vm.runInNewContext(readFrontendSource(path.join(__dirname,'../custom_components/
  const warning='Optional wind sensor unavailable.';
  const error='Thermostat control: Kitchen: unavailable <device>';
  const newError='Thermostat control: Bedroom: unavailable';
+
+ const checkbox={checked:false};
+ const unsaved={hidden:true};
+ panel.info={settings:{language:'en',price_entity:'saved',away_automatic:false}};
+ panel.settings.away_automatic=false;
+ panel.shadowRoot.querySelector=selector=>({
+  '#notification-center':bell,
+  '#settings':{},
+  '#settings-unsaved':unsaved,
+  '[data-field="source.away_automatic"]':checkbox,
+ })[selector]||null;
+ panel.capture=()=>{panel.settings.away_automatic=checkbox.checked;};
+ refresh({warnings:[],away_automatic:true});
+ assert.equal(checkbox.checked,true);
+ assert.equal(panel.info.settings.away_automatic,true);
+ assert.equal(panel.settings.away_automatic,true);
+ assert.equal(panel.settings.price_entity,'draft');
+ assert.equal(unsaved.hidden,false);
+ refresh({warnings:[],away_automatic:false});
+ assert.equal(checkbox.checked,false);
+ checkbox.checked=true;
+ refresh({warnings:[],away_automatic:true});
+ assert.equal(checkbox.checked,true);
+ panel.settings.price_entity='saved';
+ refresh({warnings:[],away_automatic:false});
+ assert.equal(checkbox.checked,false);
+ assert.equal(unsaved.hidden,true);
+ panel.settings.price_entity='draft';
  const heatDistributionNotice='The saved heat source and heat distribution do not match. Open Climate setup → House heating settings, choose the heat source and distribution you use, and save.';
  update(heatDistributionNotice);
  assert.equal(bell.dataset.severity,'info');

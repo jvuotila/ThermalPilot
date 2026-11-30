@@ -78,8 +78,15 @@ async def async_setup_entry(hass, entry):
 async def _options_updated(hass, entry):
     coordinator = hass.data[DOMAIN][entry.entry_id]
     async with coordinator.backup_lock:
-        coordinator.update_settings(stored_settings(entry.data, entry.options))
+        settings = stored_settings(entry.data, entry.options)
+        changed = {key for key, value in settings.items() if value != coordinator.settings.get(key)}
+        coordinator.update_settings(settings)
+    if 'away_automatic' in changed:
+        coordinator.async_update_listeners()
     await coordinator.async_request_refresh()
+    if changed <= {'away_automatic'}:
+        # The switch already exists and reads the saved option directly.
+        return
     # Re-create entities when rooms change; entities derive stable IDs from room UUIDs.
     await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -184,7 +191,7 @@ def ws_get(hass, connection, msg):
 @websocket_api.require_admin
 @callback
 def ws_subscribe_notifications(hass, connection, msg):
-    """Send active panel notices on change without making the panel reload its settings."""
+    """Push active notices and the saved away toggle without reloading panel settings."""
     coordinator = get_coordinator(hass, connection, msg)
     if coordinator is None:
         return
@@ -197,6 +204,7 @@ def ws_subscribe_notifications(hass, connection, msg):
         data = coordinator.data or {}
         outlook = data.get('price_outlook') or {}
         snapshot = {
+            'away_automatic': coordinator.settings['away_automatic'],
             'warnings': list(data.get('warnings', [])),
             'price_outlook': {key: outlook[key] for key in ('enabled', 'available', 'reason') if key in outlook},
         }
@@ -394,13 +402,16 @@ async def ws_save(hass, connection, msg):
         return
     async with c.backup_lock:
         try:
-            settings = validate(msg['settings'], hass, previous_settings=c.settings)
+            # A panel saving unrelated changes must preserve a newer automation toggle.
+            saved_away = c.entry.options.get('away_automatic', c.settings['away_automatic'])
+            draft = {'away_automatic': saved_away, **msg['settings']}
+            settings = validate(draft, hass, previous_settings=c.settings)
             settings = confirm_control_settings(settings, c.settings, msg.get('enable_live_control', False))
         except ValueError as error:
             connection.send_error(msg['id'], 'invalid_settings', str(error))
             return
         hass.config_entries.async_update_entry(c.entry, options=settings)
-        connection.send_result(msg['id'], {'saved':True})
+        connection.send_result(msg['id'], {'saved': True, 'away_automatic': settings['away_automatic']})
 
 
 @websocket_api.websocket_command({

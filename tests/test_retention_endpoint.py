@@ -224,6 +224,7 @@ class NotificationSubscriptionTests(unittest.TestCase):
         coordinator = types.SimpleNamespace(
             data={'warnings': ['Thermostat control: unavailable'], 'rooms': {'private': {}}},
             async_add_listener=subscribe,
+            settings={'away_automatic': False},
         )
         namespace = {'callback': lambda function: function,
                      'get_coordinator': lambda *_: coordinator}
@@ -237,17 +238,21 @@ class NotificationSubscriptionTests(unittest.TestCase):
         namespace['ws_subscribe_notifications'](None, connection, {'id': 4, 'entry_id': 'home'})
         self.assertEqual(events, [
             ('ready', 4),
-            (4, {'warnings': ['Thermostat control: unavailable'], 'price_outlook': {}}),
+            (4, {'away_automatic': False, 'warnings': ['Thermostat control: unavailable'], 'price_outlook': {}}),
         ])
         listener = next(iter(listeners))
         coordinator.data['updated'] = 'another update'
         listener()
         self.assertEqual(len(events), 2)
+        coordinator.settings['away_automatic'] = True
+        listener()
+        self.assertTrue(events[-1][1]['away_automatic'])
+        self.assertEqual(len(events), 3)
         coordinator.data['warnings'].clear()
         coordinator.data['price_outlook'] = {'enabled': True, 'available': False, 'reason': 'No forecast',
                                              'reserve_hours': 6}
         listener()
-        self.assertEqual(events[-1], (4, {'warnings': [], 'price_outlook': {
+        self.assertEqual(events[-1], (4, {'away_automatic': True, 'warnings': [], 'price_outlook': {
             'enabled': True, 'available': False, 'reason': 'No forecast',
         }}))
         connection.subscriptions.pop(4)()

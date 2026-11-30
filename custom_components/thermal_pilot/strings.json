@@ -23,5 +23,17 @@
         "description": "Open ThermalPilot in the sidebar and select Settings to configure sources, rooms and simulation parameters."
       }
     }
+  },
+  "entity": {
+    "switch": {
+      "automatic_away_detection": {
+        "name": "Automatic away detection"
+      }
+    }
+  },
+  "exceptions": {
+    "automatic_away_requires_zone": {
+      "message": "Select a home presence zone in ThermalPilot settings before enabling automatic away detection."
+    }
   }
 }
