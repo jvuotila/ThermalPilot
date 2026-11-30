@@ -99,7 +99,9 @@ panel.settings.air_use_fan_only=false;
 panel.settings.heating_zones=[];
 markup=panel.settingsView('rooms');
 assert.match(markup,/data-field="source.air_use_fan_only"/);
-assert.doesNotMatch(markup,/data-field="source.air_(heat_target|fan_idle|swing_idle)"/);
+assert.doesNotMatch(markup,/data-field="source.air_heat_target"/);
+assert.match(markup,/data-field="source.air_fan_idle"/);
+assert.match(markup,/data-field="source.air_swing_idle"/);
 for(const key of ['minimum','maximum','boost','setback']){
  assert.ok(markup.includes(`data-field="source.air_${key}"`));
 }

@@ -290,6 +290,22 @@ for(const key of ['boost','setback']){
 assert.ok(!sharedSection.includes('source.price_entity'));assert.ok(!sharedSection.includes('source.lag_hours'));assert.match(groupedHTML.match(/<section class="settings-house">[\s\S]*?<\/section>/)[0],/source.lag_hours/);
 console.log('Shared-room section tests passed (global controls grouped once, source fields separate).');
 
+const pumpSettingsPanel=new Component();
+pumpSettingsPanel._hass={states:{}};
+pumpSettingsPanel.settings={rooms:[],house_heat_source:'air_to_air',air_use_fan_only:true};
+pumpSettingsPanel.info={source_fields:[
+ ['air_heat_target','Pump target','number',12,30],
+ ['air_fan_heat','Heating fan','text'],
+ ['air_swing','Heating swing','text'],
+ ['air_fan_idle','Standby fan','text'],
+ ['air_swing_idle','Standby swing','text'],
+],room_fields:[]};
+const pumpFields=()=>[...pumpSettingsPanel.settingsView().matchAll(/data-field="source\.(air_[^"]+)"/g)].map(match=>match[1]);
+assert.deepEqual(pumpFields(),['air_heat_target','air_fan_idle','air_swing_idle','air_fan_heat','air_swing']);
+pumpSettingsPanel.settings.air_use_fan_only=false;
+assert.deepEqual(pumpFields(),['air_fan_idle','air_swing_idle','air_fan_heat','air_swing']);
+
+
 const preview=fs.readFileSync(path.join(__dirname,'../PREVIEW.html'),'utf8');
 const previewInfo=JSON.parse(preview.match(/const demo=([\s\S]*?);const states=/)[1]);
 const previewPanel=new Component();previewPanel._hass={states:{}};previewPanel.settings=previewInfo.settings;previewPanel.info=previewInfo;

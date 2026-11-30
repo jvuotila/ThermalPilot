@@ -20,15 +20,34 @@ class AirTests(unittest.IsolatedAsyncioTestCase):
     def intent(self,now=0,**kw):return self.control.intent(self.room,self.settings,now,**kw)
     def test_setpoint_control_keeps_heat_selected_during_schedule_and_fallback(self):
         self.room.update(is_garage=False, heat_control='air_to_air', baseline=21)
-        self.settings['air_use_fan_only'] = False
+        self.settings.update(air_use_fan_only=False, air_fan_heat='high', air_swing='both',
+                             air_fan_idle='low', air_swing_idle='off')
         self.hass.states['sensor.garage'].state = '21'
-        for target in (22.5, 20, 21):
-            intent = self.intent(planned={'setpoint': target})
-            self.assertEqual((intent['mode'], intent['target']), ('heat', target))
+        for mode, target, fan, swing in (
+            ('boost', 22.5, 'high', 'both'),
+            ('normal', 21, 'low', 'off'),
+            ('reduced', 20, 'low', 'off'),
+            ('normal', 21, 'low', 'off'),
+        ):
+            with self.subTest(mode=mode, target=target):
+                intent = self.intent(planned={'mode': mode, 'heat': mode == 'boost', 'setpoint': target})
+                self.assertEqual((intent['mode'], intent['target']), ('heat', target))
+                self.assertEqual((intent['fan'], intent['swing']), (fan, swing))
         self.hass.states['sensor.out'].state = 'unavailable'
-        self.assertEqual(self.intent()['target'], 21)
+        intent = self.intent(planned={'mode': 'boost', 'heat': True, 'setpoint': 22.5})
+        self.assertEqual((intent['target'], intent['fan'], intent['swing']), (21, 'low', 'off'))
         self.assertEqual(self.intent(release=True)['mode'], 'heat')
         self.assertEqual(self.intent(enabled=False)['mode'], 'heat')
+
+    def test_shared_pump_options_follow_heating_and_fan_only_standby(self):
+        self.room.update(is_garage=False, heat_control='air_to_air', baseline=21)
+        self.settings.update(air_use_fan_only=True, air_fan_heat='high', air_swing='both',
+                             air_fan_idle='low', air_swing_idle='off')
+        self.hass.states['sensor.garage'].state = '21'
+        intent = self.intent(planned={'heat': False, 'setpoint': 20})
+        self.assertEqual((intent['mode'], intent['fan'], intent['swing']), ('fan_only', 'low', 'off'))
+        intent = self.intent(planned={'heat': True, 'setpoint': 22})
+        self.assertEqual((intent['mode'], intent['fan'], intent['swing']), ('heat', 'high', 'both'))
 
     def test_independent_pump_settings_drive_planning_and_control(self):
         self.room.update(is_garage=False, heat_control='air_to_air', baseline=21)

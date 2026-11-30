@@ -17,6 +17,7 @@ function awayCalendarMonth(month,selected,today,locale){
  }).join('');
  return `<section class="month" aria-label="${escapeHTML(title)}"><h3>${escapeHTML(title)}</h3><div class="days">${weekdays}${days}</div></section>`;
 }
+const airStandbyHelp='Used in fan-only standby. When the pump stays in heating mode between runs, these settings apply whenever heating boost is inactive. Leave unchanged keeps the current device setting.';
 const pumpTemperatureFields=['air_minimum','air_maximum','air_boost','air_setback'];
 const tooltipInfoIcon='<svg class="status-info" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="M10 9v5"/><circle class="status-info-dot" cx="10" cy="6" r="1"/></svg>';
 const roomFloorPlanAsset=typeof location!=='undefined'&&/\/PREVIEW\.html$/.test(location.pathname)?'./custom_components/thermal_pilot/frontend/rooms-floor-plan.png':'/thermal_pilot/rooms-floor-plan.png';
@@ -73,7 +74,8 @@ const settingHelp = {
   climate_mode:'Heating only operates in winter. Cooling only operates in summer. Both heats in winter and cools in summer. Automatic season changes must persist for 24 hours. Reversing between heating and cooling requires confirmed fan-only standby for ten minutes; automatic Heat/Cool mode is never used.',
   cooling_target:'The cooling target for this zone. Cooling starts 0.5 °C above this value and stops when any linked room reaches it. This keeps the pump from repeatedly starting and protects colder rooms.',
   zone_heating_enabled:'Allows ThermalPilot to control the selected zone heat pump for the selected use when global live control is enabled. Off observes the pump without controlling it. If ThermalPilot was already controlling it, it first returns the pump to fan-only standby.',
-  air_swing_idle:'The swing mode used in fan-only standby. Options must be supported by every selected ordinary air-to-air heat pump. Leave unchanged sends no standby swing command.',
+  air_fan_idle:airStandbyHelp,
+  air_swing_idle:airStandbyHelp,
   garage_swing_idle:'The swing mode used while the garage pump is in fan-only standby. Choose from the selected pump’s supported swing modes. Leave unchanged sends no standby swing command.',
   zone_rooms:'Add the configured rooms affected by this heat source. Select each room once. Rooms already assigned to another zone must first be removed from that zone. Main room choices are limited to the rooms added here. Zone membership does not replace a room’s primary thermostat or heating system. Garage rooms use their own controller and are not linked to shared zones.',
   garage_fan_presence:'The quieter fan speed used when any selected presence sensor detects someone in the garage. When no selected sensor detects presence, the normal heating or standby fan speed returns. This changes only fan speed; temperature limits still control heating. Leave unchanged applies no separate occupied fan setting.',
@@ -154,7 +156,7 @@ const sourceSettingColumns = [
 ];
 const sharedSettingGroups = [
   ['Thermostat settings',['summer_setpoint','minimum','maximum','boost','setback','apply_season_setpoints']],
- ['Air-to-air heat pump settings',['air_use_fan_only','air_minimum','air_maximum','air_boost','air_setback','air_heat_target','air_fan_heat','air_swing','air_fan_idle','air_swing_idle','air_fan_cool','air_swing_cool']],
+ ['Air-to-air heat pump settings',['air_use_fan_only','air_minimum','air_maximum','air_boost','air_setback','air_heat_target','air_fan_idle','air_swing_idle','air_fan_heat','air_swing','air_fan_cool','air_swing_cool']],
 ];
 const houseOptionLabels={timber_frame:'Timber frame',masonry:'Masonry',lightweight_metal:'Lightweight metal',wooden_detached:'Wooden detached house',masonry_detached:'Masonry detached house',concrete_apartment:'Concrete-element apartment building',heavy_masonry_apartment:'Heavy masonry apartment building',air_to_water:'Air-to-water heat pump',ground_source:'Ground-source heat pump',air_to_air:'Air-to-air heat pump',electric_resistance:'Electric resistance',oil_boiler:'Oil boiler',gas_boiler:'Gas boiler',wood_boiler:'Wood boiler',pellet_boiler:'Pellet boiler',district_heating:'District heating',water_floor:'Water floor heating',water_radiators:'Water radiators',electric_floor:'Electric floor heating',electric_ceiling:'Electric ceiling heating',electric_panels:'Electric panels',warm_air:'Warm air',mixed:'Mixed (includes water-based heating)',mixed_dry:'Mixed (no water-based heating)',concrete_slab:'Concrete slab',thin_screed:'Thin screed',lightweight:'Lightweight floor',not_applicable:'Not applicable',slab_on_ground:'Slab on ground',crawl_space:'Crawl space',basement:'Basement',other:'Other',unknown:'Unknown'};
 const schedulingLabels = {hourly:'hourly average',quarterly:'15 minutes',flexible:'flexible'};
@@ -1690,12 +1692,7 @@ class ThermalPilotPanel extends HTMLElement {
         if(pumpTemperatureFields.includes(key))return this.settings.air_use_fan_only===false;
         if(key==='heat_pump_cop_entity')return this.settings.house_heat_source==='air_to_water';
         if(key==='house_heated_floor')return ['water_floor','electric_floor','mixed','mixed_dry','other',undefined].includes(this.settings.house_distribution);
-        if(this.settings.air_use_fan_only===false){
-          if(key==='air_heat_target')return false;
-          if(['air_fan_idle','air_swing_idle'].includes(key)){
-            return (this.settings.heating_zones||[]).some(zone=>zone.source_type!=='fireplace'&&zone.heating_enabled&&['cool','both'].includes(zone.climate_mode));
-          }
-        }
+        if(key==='air_heat_target')return this.settings.air_use_fan_only!==false;
         if(['away_zone','away_delay_hours'].includes(key)&&!this.settings.away_automatic)return false;
         if(['solar_start_kw','solar_stop_kw','solar_minimum_run_minutes'].includes(key)&&!this.settings.solar_power_entity)return false;
         if(key==='static_price')return staticPrice;

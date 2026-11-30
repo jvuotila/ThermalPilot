@@ -217,6 +217,7 @@ class AirHeatPumpControl:
                 reduced_target = max(minimum, normal_target + limits['setback'])
                 boosted_target = min(maximum, normal_target + limits['boost'])
             target = normal_target
+            boost_active = False
             reason = 'Pump thermostat: normal target'
             if not enabled or release or not doors_valid or temperature is None or outdoor is None:
                 reason = 'Pump thermostat: maintenance target'
@@ -228,6 +229,7 @@ class AirHeatPumpControl:
                 reason = 'Garage upper limit reached' if garage else 'Zone upper limit reached'
             elif room.get('solar_session') or room.get('preferred_heat_request'):
                 target = boosted_target
+                boost_active = True
                 reason = 'Solar heating session' if room.get('solar_session') else 'Heat pump preferred'
             elif not garage and summer:
                 target = min(normal_target, settings['summer_setpoint'])
@@ -240,6 +242,9 @@ class AirHeatPumpControl:
                     reason = 'Garage temperature cycle'
             elif planned and (not garage or room['garage_strategy'] == 'tariff'):
                 target = max(minimum, min(maximum, planned.get('setpoint', normal_target)))
+                planned_mode = planned.get('mode')
+                boost_active = (planned_mode == 'boost' if planned_mode is not None
+                                else planned.get('heat', target > normal_target))
                 reason = 'Pump thermostat: scheduled target'
             if price_aware_garage:
                 self.cycles[room_id] = {
@@ -247,11 +252,13 @@ class AirHeatPumpControl:
                     'heating': target > normal_target,
                     'garage_cycle_paused': cycle_requested and price_pause,
                 }
-            fan = values.get(prefix + 'fan_heat', '')
+            use_standby_settings = not garage and not boost_active
+            fan = values.get(prefix + ('fan_idle' if use_standby_settings else 'fan_heat'), '')
+            swing = values.get(prefix + ('swing_idle' if use_standby_settings else 'swing'), '')
             if garage and any(binary(self.hass, entity) is True for entity in room.get('garage_presence_entities', [])):
                 fan = room.get('garage_fan_presence') or fan
             return {'mode': 'heat', 'target': target, 'fan': fan,
-                    'swing': values.get(prefix + 'swing', ''), 'reason': reason,
+                    'swing': swing, 'reason': reason,
                     'errors': [], 'keep_heat': True, 'clamp_target': True}
 
         valid = temperature is not None and (manual or outdoor is not None) and doors_valid

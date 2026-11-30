@@ -784,9 +784,8 @@ def validate(payload, hass=None, *, require_outdoor=True, previous_settings=None
                 ('swing','swing_modes'),
                 ('swing_idle','swing_modes')
             ]:
-                if use_setpoints and suffix in ('fan_idle', 'swing_idle') and not (
-                    room['is_garage'] and room['garage_door_entities']
-                ):
+                if (use_setpoints and room['is_garage'] and not room['garage_door_entities']
+                        and suffix in ('fan_idle', 'swing_idle')):
                     continue
                 selected = values.get(prefix + suffix, '')
                 if selected and selected not in attrs.get(attribute, []):
@@ -838,7 +837,7 @@ def validate(payload, hass=None, *, require_outdoor=True, previous_settings=None
                 ('air_fan_cool','fan_modes'),
                 ('air_swing_cool','swing_modes')
             ]:
-                if use_setpoints and zone['climate_mode'] == 'heat' and key in ('air_fan_idle', 'air_swing_idle', 'air_fan_cool', 'air_swing_cool'):
+                if use_setpoints and zone['climate_mode'] == 'heat' and key in ('air_fan_cool', 'air_swing_cool'):
                     continue
                 if result[key] and result[key] not in attrs.get(attribute, []):
                     raise ValueError('Shared air-to-air mode is not supported by every selected heat pump.')
