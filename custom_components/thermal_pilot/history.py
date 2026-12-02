@@ -9,6 +9,7 @@ from collections import defaultdict
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 
+from .const import HISTORY_DAYS
 from .cop import (
     COP_HISTORY_DAYS, COP_MAX_READING, COP_READING_SECONDS, COP_SAMPLE_SECONDS,
     summarize_cop_interval,
@@ -582,6 +583,40 @@ class HistoryDatabase:
             if detail['heating_match'] is not None and detail['heating_match'] >= 0.9:
                 statistics['similar_heating_count'] += 1
                 statistics['similar_error_sum'] += detail['error']
+
+    def collection_summary(self, rooms: dict[str, str], now: float) -> dict[str, Any]:
+        """Get the latest stored measurement and rooms observed in the last day."""
+        latest = None
+        missing = []
+        cutoff = now - 86400
+        with self._connect() as con:
+            first = con.execute(
+                "SELECT value FROM metadata WHERE key='collection_started_at'"
+            ).fetchone()
+            for room_id, name in rooms.items():
+                observed_at = None
+                # The primary key indexes each room's time buckets. Use the
+                # payload timestamp so a sample near the 24-hour boundary is counted correctly.
+                for (payload,) in con.execute(
+                    'SELECT payload FROM observations WHERE room_id=? AND time<=? ORDER BY time DESC',
+                    (room_id, int(now)),
+                ):
+                    sample_at = json.loads(payload)['time']
+                    if sample_at <= now:
+                        observed_at = sample_at
+                        break
+                if observed_at is not None and (latest is None or observed_at > latest):
+                    latest = observed_at
+                if observed_at is None or observed_at < cutoff:
+                    missing.append(name)
+        return {
+            'started_at': float(first[0]) if first else None,
+            'latest_at': latest,
+            'rooms_total': len(rooms),
+            'rooms_observed': len(rooms) - len(missing),
+            'rooms_missing': missing,
+            'retention_days': HISTORY_DAYS,
+        }
 
     def size(self):
         with self._connect() as con:

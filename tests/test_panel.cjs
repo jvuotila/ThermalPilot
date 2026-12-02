@@ -434,7 +434,7 @@ pricePanel.history=[{room_id:'r0',time:priceTime/1000-86400,price:99,activity:1,
 const focusedHistory=pricePanel.priceChart(true);assert.doesNotMatch(focusedHistory,/Selected period: 48 hours/);assert.match(focusedHistory,/99.00 c\/kWh/);assert.doesNotMatch(focusedHistory,/Price color thresholds/);assert.match(focusedHistory,/Now<\/text>/);assert.match(focusedHistory,/Total electricity price/);
 console.log('History chart includes selected past days and omits the numeric color key.');
 
-const statusPanel=new Component();statusPanel.settings={rooms:[],heating_enabled:true,water_entity:'sensor.heating_water'};statusPanel.info={data:{rooms:{},history_info:{started_at:1791590400}}};const statusOrder=statusPanel.overview();const order=['Operation','Outdoor temperature','Heating water temperature','Data collection','Stored history','Last update'];for(let i=1;i<order.length;i++)assert(statusOrder.indexOf('<dt>'+order[i-1])<statusOrder.indexOf('<dt>'+order[i]));assert.doesNotMatch(statusOrder,/toggle-active/);assert.match(statusOrder,/Collection started:/);
+const statusPanel=new Component();statusPanel.settings={rooms:[],heating_enabled:true,water_entity:'sensor.heating_water'};statusPanel.info={data:{rooms:{},history_info:{started_at:1791590400}}};const statusOrder=statusPanel.overview();const order=['Operation','Outdoor temperature','Heating water temperature','Data collection','Latest recorded observation','Last update'];for(let i=1;i<order.length;i++)assert(statusOrder.indexOf('<dt>'+order[i-1])<statusOrder.indexOf('<dt>'+order[i]));assert.doesNotMatch(statusOrder,/toggle-active/);assert.match(statusOrder,/Collection started:/);
 statusPanel.render();assert.match(statusPanel.shadowRoot.innerHTML,/role="tablist"/);assert.match(statusPanel.shadowRoot.innerHTML,/role="tabpanel"/);assert.match(statusPanel.shadowRoot.innerHTML,/aria-selected="true"/);assert.match(statusPanel.shadowRoot.innerHTML,/status-pill.active\{background:#2ecc7126/);
 console.log('Tabs and status cards checks passed (accessible roles, green active badges, order, collection date, no duplicate passive button).');
 
@@ -1428,7 +1428,7 @@ assert.doesNotMatch(forecastChart.priceChart(false),/data-weather-timeline|data-
 console.log('Plan weather uses real timestamps on the price axis, localized details, responsive fit-width spacing; absent forecasts and History stay unchanged.');
 
 const desktopStatus=new Component();desktopStatus.settings={language:'fi',simulation_enabled:true,rooms:[],house_distribution:'water_floor',water_entity:'sensor.water'};
-desktopStatus.info={source_fields:[],room_fields:[],zone_fields:[],data:{rooms:{},outdoor:0,water:33,updated:'2026-10-16T12:00:00Z',source_status:{prices:true,outdoor:true,water:true},fallback_season:{season:'winter'},history_info:{rows:123,bytes:1048576,started_at:0},warnings:['Missing essential input.']}};
+desktopStatus.info={source_fields:[],room_fields:[],zone_fields:[],data:{rooms:{},outdoor:0,water:33,updated:'2026-10-16T12:00:00Z',source_status:{prices:true,outdoor:true,water:true},fallback_season:{season:'winter'},history_info:{rows:123,bytes:1048576,started_at:0,latest_at:Date.parse('2026-10-16T11:55:00Z')/1000,rooms_observed:10,rooms_total:11,rooms_missing:['<Autotalli>'],retention_days:30},warnings:['Missing essential input.']}};
 for(const tab of ['overview','history','rooms','settings']){
  desktopStatus.tab=tab;desktopStatus.render();const html=desktopStatus.shadowRoot.innerHTML;
  const header=html.match(/<header[^>]*>([^]*?)<\/header>/)[1];
@@ -1436,6 +1436,13 @@ for(const tab of ['overview','history','rooms','settings']){
  assert.ok(header.indexOf('compact-status')<header.indexOf('<nav'));
  assert.match(header,/Aktiivinen: Simulointi/);assert.match(header,/Tarkemmat tiedot/);
  assert.match(header,/header-status-help-mode/);
+ assert.match(header,/Viimeisin tallennettu havainto/);
+ assert.match(header,/<dd>10\/11/);
+ assert.match(header,/Havaintoja puuttuu: &lt;Autotalli&gt;/);
+ assert.match(header,/Historiaa säilytetään enintään 30 vrk/);
+ assert.match(header,/Viimeisin päivitys/);
+ assert.match(header,/Keruu alkoi:/);
+ assert.doesNotMatch(header,/MiB|123 havaintoa/);
  assert.match(header,/<strong>0<small> °C/,'Zero must remain a valid reading');
  assert.match(header,/>33<small> °C/);
  assert.match(html,/@media\(min-width:1200px\) and \(max-width:1599px\)/);

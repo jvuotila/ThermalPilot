@@ -3066,14 +3066,32 @@ class ThermalPilotPanel extends HTMLElement {
     else if(settings.simulation_enabled===false){label='Confirmation required';style='header-paused';description='Live thermostat control is not enabled.';}
     return `<div class="header-status"><span class="status-pill ${style}" role="status">${escapeHTML(this.t(label))}</span><span class="header-status-description">${escapeHTML(this.t(description))}</span></div>`;
   }
+  collectionHistoryDetails(data){
+    const history=data.history_info||{};
+    const locale=this.settings?.language||'en';
+    const number=new Intl.NumberFormat(locale);
+    const latest=history.latest_at!=null?timeLabel(history.latest_at*1000):this.t('No observations yet');
+    const started=history.started_at!=null?dateLabel(history.started_at*1000):this.t('No observations yet');
+    const coverage=history.rooms_total>0
+      ?`${number.format(history.rooms_observed)}/${number.format(history.rooms_total)}`
+      : '';
+    const missing=(history.rooms_missing||[]).slice().sort((a,b)=>a.localeCompare(b,locale));
+    const missingText=missing.length
+      ? this.helpText('No observations: {rooms}',{rooms:new Intl.ListFormat(locale).format(missing)})
+      : '';
+    const retention=history.retention_days
+      ? this.helpText('History is retained for up to {days} days.',{days:history.retention_days})
+      : '';
+    return {latest,started,coverage,missingText,retention};
+  }
   compactStatusView(){
     if(!this.info?.data)return '';
     const data=this.info.data,quality=this.collectionQuality(),language=this.settings?.language||'en';
     const temp=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value))?Number(value).toLocaleString(language,{maximumFractionDigits:1}):'—';
     const water=waterDistribution(this.settings)&&this.settings.water_entity;
     const metric=(label,value,entity)=>`<div class="compact-metric"><span>${escapeHTML(this.t(label))}</span><strong${this.statusTemperatureAction(value,entity,label)}>${temp(value)}<small> °C</small></strong></div>`;
-    const started=data.history_info?.started_at;
-    return `<aside class="compact-status${water?'':' compact-no-water'}" aria-label="${escapeHTML(this.t('ThermalPilot status'))}"><div class="compact-badges"><span class="compact-label">${escapeHTML(this.t('Operation'))}</span>${this.controlBadges('header-status-help')}</div>${metric('Outdoor temperature',data.outdoor,this.settings?.outdoor_entity)}${water?metric('Heating water temperature',data.water,this.settings?.water_entity):''}<div class="compact-secondary"><span class="compact-label">${escapeHTML(this.t('Data collection'))}</span><span class="status-pill quality quality-${quality.level}" tabindex="0" title="${escapeHTML(quality.detail)}">${escapeHTML(this.t('Data coverage: '+quality.label))}${tooltipInfoIcon}</span><details class="compact-extra" id="status-details" ${this.statusDetailsOpen?'open':''}><summary>${escapeHTML(this.t('Details'))} <span>· ${escapeHTML(data.updated?new Date(data.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'—')}</span></summary><div class="compact-extra-body"><h3>${escapeHTML(this.t('ThermalPilot status'))}</h3><dl><dt>${escapeHTML(this.t('Stored history'))}</dt><dd>${Number(data.history_info?.rows||0).toLocaleString(language)} ${escapeHTML(this.t('samples'))} · ${((data.history_info?.bytes||0)/1048576).toFixed(1)} MiB</dd><dt>${escapeHTML(this.t('Last update'))}</dt><dd>${escapeHTML(data.updated?timeLabel(data.updated):'—')}</dd><dt>${escapeHTML(this.t('Collection started:'))}</dt><dd>${escapeHTML(started!=null?dateLabel(started*1000):this.t('No observations yet'))}</dd></dl><p>${escapeHTML(this.t(data.heating_active===false?'Observation and learning are stopped.':'Observation and learning are enabled.'))}</p></div></details></div></aside>`;
+    const history=this.collectionHistoryDetails(data);
+    return `<aside class="compact-status${water?'':' compact-no-water'}" aria-label="${escapeHTML(this.t('ThermalPilot status'))}"><div class="compact-badges"><span class="compact-label">${escapeHTML(this.t('Operation'))}</span>${this.controlBadges('header-status-help')}</div>${metric('Outdoor temperature',data.outdoor,this.settings?.outdoor_entity)}${water?metric('Heating water temperature',data.water,this.settings?.water_entity):''}<div class="compact-secondary"><span class="compact-label">${escapeHTML(this.t('Data collection'))}</span><span class="status-pill quality quality-${quality.level}" tabindex="0" title="${escapeHTML(quality.detail)}">${escapeHTML(this.t('Data coverage: '+quality.label))}${tooltipInfoIcon}</span><details class="compact-extra" id="status-details" ${this.statusDetailsOpen?'open':''}><summary>${escapeHTML(this.t('Details'))} <span>· ${escapeHTML(data.updated?new Date(data.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'—')}</span></summary><div class="compact-extra-body"><h3>${escapeHTML(this.t('ThermalPilot status'))}</h3><dl><dt>${escapeHTML(this.t('Latest recorded observation'))}</dt><dd>${escapeHTML(history.latest)}</dd>${history.coverage?`<dt>${escapeHTML(this.t('Rooms with observations in the last 24 hours'))}</dt><dd>${history.coverage}${history.missingText?`<div data-user-text>${escapeHTML(history.missingText)}</div>`:''}</dd>`:''}<dt>${escapeHTML(this.t('Last update'))}</dt><dd>${escapeHTML(data.updated?timeLabel(data.updated):'—')}</dd><dt>${escapeHTML(this.t('Collection started:'))}</dt><dd>${escapeHTML(history.started)}</dd></dl>${history.retention?`<p>${escapeHTML(history.retention)}</p>`:''}<p>${escapeHTML(this.t(data.heating_active===false?'Observation and learning are stopped.':'Observation and learning are enabled.'))}</p></div></details></div></aside>`;
   }
   controlBadges(prefix='status-help'){
     const data=this.info?.data||{},settings=this.settings||{};
@@ -3138,14 +3156,17 @@ class ThermalPilotPanel extends HTMLElement {
   isGarageRoom(id,room){return Boolean(room?.is_garage||this.settings?.rooms?.find(item=>item.id===id)?.is_garage||this.info?.data?.rooms?.[id]?.is_garage);}
   overview(){
     const quality=this.collectionQuality();const data=this.info.data||{};const rooms=Object.entries(data.rooms||{}).sort((a,b)=>Number(this.isGarageRoom(a[0],a[1]))-Number(this.isGarageRoom(b[0],b[1]))||compareRoomNames(a[1],b[1]));
+    const history=this.collectionHistoryDetails(data);
     return `<section class="status-card"><div class="status-heading"><h2>ThermalPilot status</h2></div>
     <dl class="status-grid">
       <div class="status-block"><dt>Operation</dt><dd>${this.controlBadges()}</dd><small>${data.heating_active===false?'Observation and learning are stopped.':'Observation and learning are enabled.'}</small></div>
       <div class="status-block status-temperature" tabindex="0" title="${escapeHTML(this.t('Recorded temperatures within the electricity price chart period, fitted across the card width'))}"><dt>Outdoor temperature ${tooltipInfoIcon}</dt><dd${this.statusTemperatureAction(data.outdoor,this.settings?.outdoor_entity,'Outdoor temperature')}>${escapeHTML(data.outdoor??'—')}<span class="status-unit"> °C</span></dd>${this.statusSparkline('outdoor','#2196f3')}</div>
 ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div class="status-block status-temperature" tabindex="0" title="${escapeHTML(this.t('Recorded temperatures within the electricity price chart period, fitted across the card width'))}"><dt>Heating water temperature ${tooltipInfoIcon}</dt><dd${this.statusTemperatureAction(data.water,this.settings?.water_entity,'Heating water temperature')}>${escapeHTML(data.water??'—')}<span class="status-unit"> °C</span></dd>${this.statusSparkline('water','#16b957')}</div>`:''}
       <div class="status-block"><dt>Data collection</dt><dd><span class="status-pill ${data.collection?.collecting?'active':'paused'}">${data.collection?.collecting?'Active':'Paused'}</span><span class="status-pill quality quality-${quality.level}" tabindex="0" title="${escapeHTML(quality.detail)}">${escapeHTML(this.t('Data coverage: '+quality.label))}${tooltipInfoIcon}</span></dd></div>
-      <div class="status-block"><dt>Stored history</dt><dd>${escapeHTML(Number(data.history_info?.rows??0).toLocaleString())}<span class="status-unit"> samples</span></dd><small class="collection-date">Collection started: ${data.history_info?.started_at!=null?escapeHTML(dateLabel(data.history_info.started_at*1000)):'No observations yet'}</small><small>Local database: ${((data.history_info?.bytes??0)/1048576).toFixed(1)} MiB</small></div>
-      <div class="status-block"><dt>Last update</dt><dd class="status-time">${escapeHTML(data.updated?timeLabel(data.updated):'—')}</dd><small>Latest calculation and observation.</small></div>
+      <div class="status-block"><dt>Latest recorded observation</dt><dd class="status-time">${escapeHTML(history.latest)}</dd>
+        ${history.coverage?`<small class="collection-date">${escapeHTML(this.t('Rooms with observations in the last 24 hours'))} · ${history.coverage}${history.missingText?`<br><span data-user-text>${escapeHTML(history.missingText)}</span>`:''}</small>`:''}
+        <small class="collection-date">Collection started: ${escapeHTML(history.started)}</small>${history.retention?`<small>${escapeHTML(history.retention)}</small>`:''}</div>
+      <div class="status-block"><dt>Last update</dt><dd class="status-time">${escapeHTML(data.updated?timeLabel(data.updated):'—')}</dd></div>
     </dl></section>${!rooms.length?'<section>Add rooms on the Settings page.</section>':''}
     <div class="plan-comparison-grid">${(electricHeating(this.settings)||this.settings.heating_zones?.length||this.settings.fireplaces?.length)?this.priceChart(false):''}${this.heatRetentionView()}</div>${rooms.length?`<section class="room-cards-group"><details class="observation-accordion" id="room-cards-accordion" ${this.historySectionOpen('overview:room-cards-accordion',false)?'open':''}><summary><h2>${escapeHTML(this.t('Rooms'))}</h2></summary><div class="observation-content"><div class="observation-cards">${rooms.map(([roomId,room])=>this.roomPlanView(roomId,room)).join('')}</div></div></details></section>`:''}`;
   }
@@ -3531,6 +3552,7 @@ ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div clas
 #settings .settings-fireplaces{background:linear-gradient(#cc554d17,#cc554d17),var(--card-background-color,#fff)}
 #settings .settings-fireplaces>.room-card+.room-card{margin-top:16px}
 #settings #add-zone,#settings #add-fireplace{margin-top:16px}
+#settings .zone-airflow-fields,#settings .zone-airflow-fields>label:first-child{grid-column:1/-1}
 #settings .zone-empty-note{grid-column:1/-1;font-size:13px;color:var(--secondary-text-color,#60737b)}
 .room-cards-group{padding-block:12px;background:linear-gradient(#829aa312,#829aa312),var(--card-background-color,white)}
 .room-cards-group>.observation-accordion>summary h2{margin-block:.415em}
@@ -3552,7 +3574,6 @@ ${waterDistribution(this.settings)&&this.settings?.water_entity?`      <div clas
 #settings>.sticky{
   position:sticky;bottom:0;z-index:10;grid-column:1/-1;
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;
-#settings .zone-airflow-fields,#settings .zone-airflow-fields>label:first-child{grid-column:1/-1}
   padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--card-background-color,white);
 }
 #settings .settings-save-actions{display:flex;align-items:center;gap:8px;margin-inline-start:auto}

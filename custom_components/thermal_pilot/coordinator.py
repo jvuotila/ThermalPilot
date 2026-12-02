@@ -1161,6 +1161,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         now = dt_util.utcnow()
         self._last_refresh_started = now
         plan_settings = deepcopy(self.settings)
+        history_rooms = {room['id']: room['name'] for room in plan_settings['rooms']}
         await self.update_away_status({}, now)
         outdoor = self.value(self.settings['outdoor_entity'])
         heating_active = self.settings['heating_enabled']
@@ -1221,7 +1222,8 @@ class PilotCoordinator(DataUpdateCoordinator):
                 'rooms':{},'outdoor':outdoor,'water':None,'weather_forecast':chart_forecast,'weather_forecast_history':saved_weather,
                 'heat_pump_cop':cop_chart,
                 'season_summaries':await self.hass.async_add_executor_job(self.history_db.summaries),
-                'history_info':await self.hass.async_add_executor_job(self.history_db.size)}
+                'history_info':await self.hass.async_add_executor_job(
+                    self.history_db.collection_summary, history_rooms, now.timestamp())}
             data['fallback_season'] = self.fallback_summary()
             control_now = max(now, dt_util.utcnow())
             data['control'] = await self.apply_live_targets(data, control_now, plan_settings=plan_settings)
@@ -1781,7 +1783,8 @@ class PilotCoordinator(DataUpdateCoordinator):
         # Model parameters are small; sample history lives in SQLite.
         self.store.async_delay_save(self.storage_data,20)
         archives = await self.hass.async_add_executor_job(self.history_db.summaries)
-        history_info = await self.hass.async_add_executor_job(self.history_db.size)
+        history_info = await self.hass.async_add_executor_job(
+            self.history_db.collection_summary, history_rooms, now.timestamp())
         data = {'season_summaries':archives,'history_info':history_info, 'updated':now.isoformat(), 'simulation_only':not self.live_enabled() and not self.settings['apply_season_setpoints'], 'warnings':warnings,
                 'heating_active':True, 'collection':self.season, 'outdoor':outdoor, 'water':water, 
                 'rooms':room_data,'price_chart':chart_prices,'weather_forecast':chart_forecast,'weather_forecast_history':saved_weather,'price_outlook':price_outlook,'wind':wind_status,

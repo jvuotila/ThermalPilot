@@ -559,13 +559,15 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         data=await self.c._async_update_data();rid=self.c.settings['rooms'][0]['id']
         model=self.c.models[rid];model['loss']=.012;model['heated_hours']=40;model['idle_hours']=60
         fingerprint=deepcopy(self.c.config_fingerprint[rid])
-        count=data['history_info']['rows']
+        count=self.c.history_db.size()['rows']
+        self.assertEqual(data['history_info']['rooms_observed'], 1)
         self.c.settings.update(house_heat_source='air_to_water',house_distribution='water_floor',house_heated_floor='concrete_slab',house_foundation='slab_on_ground')
         data=await self.c._async_update_data()
         self.assertIs(self.c.models[rid],model)
         self.assertEqual(self.c.models[rid]['loss'],.012)
         self.assertEqual(self.c.config_fingerprint[rid],fingerprint)
-        self.assertGreaterEqual(data['history_info']['rows'],count)
+        self.assertGreaterEqual(self.c.history_db.size()['rows'],count)
+        self.assertEqual(data['history_info']['rooms_total'], 1)
 
     async def test_optional_solar_uses_location_and_missing_weather_keeps_control(self):
         moment=datetime(2026,6,21,10,tzinfo=timezone.utc)

@@ -29,6 +29,35 @@ class HistoryTests(unittest.TestCase):
             con.execute("DELETE FROM metadata WHERE key='collection_started_at'")
         self.db.initialize()
         self.assertEqual(self.db.size()['started_at'],900)
+    def test_collection_summary_uses_recent_stored_measurements_for_current_rooms(self):
+        now = 90_070
+        rooms = {'test': 'Kitchen', 'stale': 'Bedroom', 'missing': 'Garage'}
+        self.assertIsNone(self.db.collection_summary(rooms, now)['latest_at'])
+        self.db.append([
+            self.row(now - 86400),
+            {**self.row(now - 86401), 'room_id': 'stale'},
+            {**self.row(now - 1), 'room_id': 'removed'},
+            self.row(now + 20),
+        ], 0)
+
+        summary = self.db.collection_summary(rooms, now)
+        self.assertEqual(summary['latest_at'], now - 86400)
+        self.assertEqual(summary['rooms_observed'], 1)
+        self.assertEqual(summary['rooms_total'], 3)
+        self.assertEqual(summary['rooms_missing'], ['Bedroom', 'Garage'])
+        self.assertEqual(summary['retention_days'], 30)
+
+        count = self.db.size()['rows']
+        self.db.append([self.row(now - 60)], 0)
+        self.assertEqual(self.db.size()['rows'], count)
+        self.assertEqual(self.db.collection_summary(rooms, now)['latest_at'], now - 60)
+
+        self.db.append([], now, '2026-2027')
+        summary = self.db.collection_summary(rooms, now)
+        self.assertIsNone(summary['latest_at'])
+        self.assertEqual(summary['rooms_observed'], 0)
+        self.assertEqual(summary['started_at'], now - 86401)
+
     def test_retention(self):
         self.db.append([self.row(0),self.row(3600)],3000,'2026-2027')
         self.assertEqual(self.db.size()['rows'],1)
