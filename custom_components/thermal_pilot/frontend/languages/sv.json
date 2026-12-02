@@ -2,6 +2,8 @@
   "language": "sv",
   "name": "Svenska",
   "messages": {
+    "Use custom airflow settings": "Använd egna fläktinställningar",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Använder zonens fläkthastighet och luftriktning vid uppvärmning och i standby. När alternativet är av används de gemensamma inställningarna.",
     "Away": "Frånvaro",
     "Automatic absence active": "Automatisk frånvaro är aktiv",
     "Calendar absence active": "Schemalagd frånvaro är aktiv",

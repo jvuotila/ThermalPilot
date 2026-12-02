@@ -127,6 +127,7 @@ class AirHeatPumpControl:
         outdoor = temperature_state_celsius(self.hass.states.get(settings['outdoor_entity']))
         prefix = 'garage_' if garage else 'air_'
         values = room if garage else settings
+        airflow = room.get('zone_airflow') or values
         target = values[prefix + 'heat_target']
         thermostat = garage_thermostat(room)
         standby = 'off' if thermostat else 'fan_only'
@@ -253,8 +254,8 @@ class AirHeatPumpControl:
                     'garage_cycle_paused': cycle_requested and price_pause,
                 }
             use_standby_settings = not garage and not boost_active
-            fan = values.get(prefix + ('fan_idle' if use_standby_settings else 'fan_heat'), '')
-            swing = values.get(prefix + ('swing_idle' if use_standby_settings else 'swing'), '')
+            fan = airflow.get(prefix + ('fan_idle' if use_standby_settings else 'fan_heat'), '')
+            swing = airflow.get(prefix + ('swing_idle' if use_standby_settings else 'swing'), '')
             if garage and any(binary(self.hass, entity) is True for entity in room.get('garage_presence_entities', [])):
                 fan = room.get('garage_fan_presence') or fan
             return {'mode': 'heat', 'target': target, 'fan': fan,
@@ -352,13 +353,13 @@ class AirHeatPumpControl:
         if resume_cycle:
             self.cycles[room_id]['garage_cycle_paused'] = True
         fan_key = 'fan_heat' if heating else 'fan_idle'
-        fan = values.get(prefix + fan_key, '')
+        fan = airflow.get(prefix + fan_key, '')
         if garage and mode != 'off':
             presence = [binary(self.hass, entity) for entity in room.get('garage_presence_entities', [])]
             if any((value is True for value in presence)):
                 fan = room.get('garage_fan_presence') or fan
         swing_key = 'swing' if heating else 'swing_idle'
-        swing = values.get(prefix + swing_key, '')
+        swing = airflow.get(prefix + swing_key, '')
         if mode == 'cool':
             fan = settings.get('air_fan_cool', '')
             swing = settings.get('air_swing_cool', '')
@@ -421,10 +422,11 @@ class AirHeatPumpControl:
             errors.append(f"{room['name']}: zone temperature unavailable; using fan-only standby.")
         if room.get('away_cooling_target') is not None and reason in ('Zone cooling', 'Cooling standby'):
             reason = 'Away cooling temperature'
+        airflow = settings if cooling else (room.get('zone_airflow') or settings)
         return {
             'mode': 'cool' if cooling else standby, 'target': target if cooling else None,
-            'fan': settings.get('air_fan_cool' if cooling else 'air_fan_idle', ''),
-            'swing': settings.get('air_swing_cool' if cooling else 'air_swing_idle', ''),
+            'fan': airflow.get('air_fan_cool' if cooling else 'air_fan_idle', ''),
+            'swing': airflow.get('air_swing_cool' if cooling else 'air_swing_idle', ''),
             'reason': reason, 'errors': errors,
         }
 

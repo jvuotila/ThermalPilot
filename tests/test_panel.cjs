@@ -995,6 +995,33 @@ const coolingZoneHTML=zonePanel.settingsView();
 assert.match(coolingZoneHTML,/value="cool">Cooling only/);assert.match(coolingZoneHTML,/data-field="zone0.cooling_target" value="24"/);
 zonePanel.settings.heating_zones[0].climate_mode='heat';assert.doesNotMatch(zonePanel.settingsView(),/data-field="zone0.cooling_target"/);
 console.log('Zone heating/cooling selection and conditional cooling target passed.');
+
+const localAirflowFields=[
+ ['zone_airflow_override','Use custom airflow settings','bool'],
+ ['air_fan_heat','Heating fan speed','text'],
+ ['air_swing','Heating swing mode','text'],
+ ['air_fan_idle','Standby fan speed','text'],
+ ['air_swing_idle','Standby swing mode','text'],
+];
+zonePanel.info.zone_fields.push(...localAirflowFields);
+const airflowZone=zonePanel.settings.heating_zones[0];
+assert.match(zonePanel.settingsView(),/role="switch" data-field="zone0.zone_airflow_override" >/);
+assert.doesNotMatch(zonePanel.settingsView(),/data-field="zone0.air_/);
+assert.equal(translate('Use custom airflow settings','fi'),'Käytä omia puhallusasetuksia');
+const zoneState=zonePanel._hass.states[airflowZone.thermostat];
+zoneState.attributes.fan_modes=['zone-only'];
+zonePanel._hass.states['climate.other'].attributes.fan_modes=['shared-only'];
+airflowZone.zone_airflow_override=true;
+const airflowHTML=zonePanel.zoneAirflowSettings(airflowZone,0);
+for(const [key] of localAirflowFields)assert.match(airflowHTML,new RegExp('data-field="zone0.'+key+'"'));
+assert.match(airflowHTML,/value="zone-only"/);
+assert.doesNotMatch(airflowHTML,/value="shared-only"/);
+const sharedFan=zonePanel.field(localAirflowFields[1],zonePanel.settings,'source');
+assert.match(sharedFan,/value="shared-only"/);
+assert.doesNotMatch(sharedFan,/value="zone-only"/);
+assert.equal(zonePanel.zoneAirflowSettings({...airflowZone,source_type:'fireplace'},0),'');
+airflowZone.zone_airflow_override=false;
+
 const settingsPage=previewPanel.settingsView('settings'),roomsPage=previewPanel.settingsView('rooms');
 assert.match(settingsPage,/<section class="settings-sources">/);assert.doesNotMatch(settingsPage,/<section class="settings-(?:house|shared|rooms|zones|fireplaces)">/);
 assert.equal((settingsPage.match(/class="settings-source-column"/g)||[]).length,2);

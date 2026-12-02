@@ -328,6 +328,64 @@ class AirTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(zone_rooms(validated)[0]['id'],'zone:'+zone['id'])
         zone['main_room_id']='bad'
         with self.assertRaises(ValueError):validate(settings,self.hass)
+    def test_zone_airflow_overrides_use_device_options_and_preserve_shared_defaults(self):
+        zone_id = '00000000-0000-4000-8000-000000000003'
+        self.room.update(is_garage=False, heat_control='air_to_air', heating_zone_id=zone_id, baseline=21)
+        self.hass.states['sensor.garage'].state = '21'
+        self.pump.attributes['hvac_modes'].append('cool')
+        zone = {
+            'id': zone_id, 'name': 'House pump', 'thermostat': 'climate.garage',
+            'main_room_id': self.room['id'], 'heating_enabled': True, 'climate_mode': 'both',
+            'heating_strategy': 'tariff',
+        }
+        self.settings.update(heating_zones=[zone], air_fan_heat='high', air_swing='both',
+                             air_fan_idle='medium', air_swing_idle='both',
+                             air_fan_cool='medium', air_swing_cool='both')
+
+        def zone_intent(plan):
+            controller = zone_rooms(self.settings)[0]
+            return self.control.intent(controller, self.settings, 0, planned=plan)
+
+        heating = {'mode': 'boost', 'heat': True, 'setpoint': 22}
+        standby = {'mode': 'normal', 'heat': False, 'setpoint': 21}
+        saved = validate(self.settings, self.hass)
+        self.assertFalse(saved['heating_zones'][0]['zone_airflow_override'])
+        self.assertEqual((zone_intent(heating)['fan'], zone_intent(heating)['swing']), ('high', 'both'))
+        self.assertEqual((zone_intent(standby)['fan'], zone_intent(standby)['swing']), ('medium', 'both'))
+
+        zone.update(zone_airflow_override=True, air_fan_heat='medium', air_swing='off',
+                    air_fan_idle='low', air_swing_idle='')
+        self.settings['air_fan_heat'] = 'another_pump_only'
+        saved = validate(self.settings, self.hass)
+        self.assertEqual(stored_settings({}, saved)['heating_zones'][0]['air_fan_idle'], 'low')
+
+        for fan_only in (True, False):
+            with self.subTest(fan_only=fan_only):
+                self.settings['air_use_fan_only'] = fan_only
+                intent = zone_intent(heating)
+                self.assertEqual((intent['mode'], intent['fan'], intent['swing']), ('heat', 'medium', 'off'))
+                intent = zone_intent(standby)
+                expected_mode = 'fan_only' if fan_only else 'heat'
+                self.assertEqual((intent['mode'], intent['fan'], intent['swing']), (expected_mode, 'low', ''))
+
+        controller = zone_rooms(self.settings)[0]
+        idle = self.control.cooling_intent(controller, self.settings, 0, enabled=True)
+        self.assertEqual((idle['mode'], idle['fan'], idle['swing']), ('fan_only', 'low', ''))
+        self.hass.states['sensor.garage'].state = '26'
+        active = self.control.cooling_intent(controller, self.settings, 0, enabled=True)
+        self.assertEqual((active['mode'], active['fan'], active['swing']), ('cool', 'medium', 'both'))
+
+        zone['air_fan_heat'] = 'unsupported'
+        with self.assertRaisesRegex(ValueError, 'House pump: Heating fan speed'):
+            validate(self.settings, self.hass)
+        zone['zone_airflow_override'] = False
+        self.settings['air_fan_heat'] = 'high'
+        self.hass.states['sensor.garage'].state = '21'
+        saved = validate(self.settings, self.hass)
+        self.assertEqual(saved['heating_zones'][0]['air_fan_heat'], 'unsupported')
+        intent = zone_intent(heating)
+        self.assertEqual((intent['fan'], intent['swing']), ('high', 'both'))
+
     async def test_open_door_does_not_start_new_heating_before_pause_timer(self):
         self.room['garage_door_entity']='binary_sensor.door';self.hass.states['binary_sensor.door']=state('on');self.hass.states['sensor.garage'].state='4'
         self.assertEqual(self.intent(0)['mode'],'fan_only')

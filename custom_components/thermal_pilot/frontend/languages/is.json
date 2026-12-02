@@ -2,6 +2,8 @@
   "language": "is",
   "name": "Íslenska",
   "messages": {
+    "Use custom airflow settings": "Nota sérstillingar loftflæðis",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Notar viftuhraða og loftstefnu svæðisins við upphitun og í biðstöðu. Ef slökkt er á valkostinum gilda sameiginlegar stillingar.",
     "Away": "Fjarvera",
     "Automatic absence active": "Sjálfvirk fjarvera er virk",
     "Calendar absence active": "Tímasett fjarvera er virk",

@@ -2,6 +2,8 @@
   "language": "sk",
   "name": "Slovenčina",
   "messages": {
+    "Use custom airflow settings": "Použiť vlastné nastavenia prúdenia vzduchu",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Pri vykurovaní a v pohotovosti použije rýchlosť ventilátora a smer prúdenia tejto zóny. Po vypnutí platia spoločné nastavenia.",
     "Away": "Neprítomnosť",
     "Automatic absence active": "Automatická neprítomnosť je aktívna",
     "Calendar absence active": "Naplánovaná neprítomnosť je aktívna",

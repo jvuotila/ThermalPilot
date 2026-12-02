@@ -2,6 +2,8 @@
   "language": "es",
   "name": "Español",
   "messages": {
+    "Use custom airflow settings": "Usar ajustes propios de flujo de aire",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Usa la velocidad del ventilador y la orientación de esta zona durante la calefacción y la espera. Si se desactiva, se aplican los ajustes compartidos.",
     "Away": "Ausencia",
     "Automatic absence active": "Ausencia automática activa",
     "Calendar absence active": "Ausencia programada activa",

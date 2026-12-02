@@ -2,6 +2,8 @@
   "language": "hu",
   "name": "Magyar",
   "messages": {
+    "Use custom airflow settings": "Saját légáramlási beállítások használata",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Fűtéskor és készenlétben a zóna saját ventilátorsebességét és légirányát használja. Kikapcsolva a közös beállítások érvényesek.",
     "Away": "Távollét",
     "Automatic absence active": "Az automatikus távollét aktív",
     "Calendar absence active": "Az ütemezett távollét aktív",

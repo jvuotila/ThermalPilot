@@ -2,6 +2,8 @@
   "language": "sq",
   "name": "Shqip",
   "messages": {
+    "Use custom airflow settings": "Përdor cilësime të veçanta të qarkullimit të ajrit",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Përdor shpejtësinë e ventilatorit dhe drejtimin e ajrit të zonës gjatë ngrohjes dhe në pritje. Kur çaktivizohet, përdoren cilësimet e përbashkëta.",
     "Away": "Mungesë",
     "Automatic absence active": "Mungesa automatike është aktive",
     "Calendar absence active": "Mungesa e planifikuar është aktive",

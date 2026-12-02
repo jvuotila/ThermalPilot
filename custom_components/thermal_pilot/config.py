@@ -166,6 +166,13 @@ ROOM_FIELDS = [
 ]
 
 
+ZONE_AIRFLOW_ATTRIBUTES = {
+    'air_fan_heat': 'fan_modes',
+    'air_swing': 'swing_modes',
+    'air_fan_idle': 'fan_modes',
+    'air_swing_idle': 'swing_modes',
+}
+
 ZONE_FIELDS = [
  ('name', 'Zone name', 'text'),
  ('source_type', 'Zone source', 'select:air_to_air,fireplace'),
@@ -183,6 +190,8 @@ ZONE_FIELDS = [
  ('climate_mode', 'Heat pump use', 'select:heat,cool,both'),
  ('heating_strategy','Zone heating strategy','select:temperature,tariff'),
  ('cooling_target', 'Cooling target temperature (°C)', 'number', 16, 30, 0.1),
+ ('zone_airflow_override', 'Use custom airflow settings', 'bool'),
+ *(field for field in SOURCE_FIELDS if field[0] in ZONE_AIRFLOW_ATTRIBUTES),
 ]
 
 
@@ -379,6 +388,12 @@ def resolved_rooms(settings):
     return rooms
 
 
+def zone_airflow_settings(zone: dict) -> dict[str, str]:
+    if not zone.get('zone_airflow_override', False):
+        return {}
+    return {key: zone.get(key, '') for key in ZONE_AIRFLOW_ATTRIBUTES}
+
+
 def zone_rooms(settings):
     """Independent virtual controllers for secondary zone pumps and their sensors."""
     result = []
@@ -389,6 +404,7 @@ def zone_rooms(settings):
         main = next((room for room in members if room['id'] == zone.get('main_room_id')), None)
         if main is None:
             continue
+        airflow = zone_airflow_settings(zone)
         for original in [main]+[r for r in members if r is not main]:
             room = garage_sensor_lists(original)
             room.update(id='zone:'+zone['id'] if original is main else 'zone:'+zone['id']+':'+original['id'],
@@ -396,7 +412,7 @@ def zone_rooms(settings):
                         heat_control='air_to_air' if original is main else 'zone_member',secondary_zone=True,
                         zone_policy=zone.get('temperature_policy','main'),zone_control_enabled=zone.get('heating_enabled',True),
                         zone_climate_mode=zone.get('climate_mode','heat'),zone_cooling_target=zone.get('cooling_target',24),
-                        zone_heating_strategy=zone.get('heating_strategy','tariff'),
+                        zone_heating_strategy=zone.get('heating_strategy','tariff'),zone_airflow=airflow,
                         fireplace_ids=zone.get('fireplace_ids', []),
                         fireplace_circulation=zone.get('fireplace_circulation', False),
                         fireplace_fan=zone.get('fireplace_fan', ''),
@@ -716,6 +732,7 @@ def validate(payload, hass=None, *, require_outdoor=True, previous_settings=None
         zone_ids.add(zone['id'])
         zones.append(zone)
     result['heating_zones'] = zones
+    zones_by_id = {zone['id']: zone for zone in zones}
     rooms, ids, thermostats = ([], set(), set())
     for raw in result['rooms']:
         if not isinstance(raw, dict):
@@ -777,6 +794,11 @@ def validate(payload, hass=None, *, require_outdoor=True, previous_settings=None
                 raise ValueError(f"{room['name']}: heat pump heating setpoint {target:g} °C is outside device limits ({attrs.get('min_temp', 5):g}–{attrs.get('max_temp', 35):g} °C).")
             prefix = 'garage_' if room['is_garage'] else 'air_'
             values = room if room['is_garage'] else result
+            zone = zones_by_id.get(room['heating_zone_id'])
+            # A room using its zone's thermostat never sends its own fan or swing commands.
+            if (zone and zone['source_type'] == 'air_to_air' and zone['zone_airflow_override']
+                    and zone['thermostat'] == room['thermostat']):
+                values = {}
             for suffix,attribute in [
                 ('fan_heat','fan_modes'),
                 ('fan_idle','fan_modes'),
@@ -829,17 +851,18 @@ def validate(payload, hass=None, *, require_outdoor=True, previous_settings=None
                 raise ValueError('The zone heat pump must support the selected heating/cooling modes and fan-only.')
             if not use_setpoints and zone['climate_mode'] in ('heat', 'both') and state.state == 'heat' and not pump_reports_standby_limits(attrs) and (not attrs.get('min_temp', 5) <= result['air_heat_target'] <= attrs.get('max_temp', 35)):
                 raise ValueError(f"{zone['name']}: heat pump heating setpoint {result['air_heat_target']:g} °C is outside device limits ({attrs.get('min_temp', 5):g}–{attrs.get('max_temp', 35):g} °C).")
-            for key,attribute in [
-                ('air_fan_heat','fan_modes'),
-                ('air_fan_idle','fan_modes'),
-                ('air_swing','swing_modes'),
-                ('air_swing_idle','swing_modes'),
-                ('air_fan_cool','fan_modes'),
-                ('air_swing_cool','swing_modes')
-            ]:
+            overrides = zone_airflow_settings(zone)
+            airflow_attributes = {
+                **ZONE_AIRFLOW_ATTRIBUTES, 'air_fan_cool': 'fan_modes', 'air_swing_cool': 'swing_modes',
+            }
+            for key, attribute in airflow_attributes.items():
                 if use_setpoints and zone['climate_mode'] == 'heat' and key in ('air_fan_cool', 'air_swing_cool'):
                     continue
-                if result[key] and result[key] not in attrs.get(attribute, []):
+                selected = overrides.get(key, result[key])
+                if selected and selected not in attrs.get(attribute, []):
+                    if key in overrides:
+                        label = next(field[1] for field in ZONE_FIELDS if field[0] == key)
+                        raise ValueError(f"{zone['name']}: {label} is not supported by this heat pump.")
                     raise ValueError('Shared air-to-air mode is not supported by every selected heat pump.')
     for room in rooms:
         if room['heating_zone_id'] and room['heating_zone_id'] not in zone_ids:

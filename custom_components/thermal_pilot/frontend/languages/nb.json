@@ -2,6 +2,8 @@
   "language": "nb",
   "name": "Norsk (bokmål)",
   "messages": {
+    "Use custom airflow settings": "Bruk egne luftstrøminnstillinger",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Bruker sonens viftehastighet og luftretning ved oppvarming og i ventemodus. Når valget er av, brukes fellesinnstillingene.",
     "Away": "Fravær",
     "Automatic absence active": "Automatisk fravær er aktivt",
     "Calendar absence active": "Planlagt fravær er aktivt",

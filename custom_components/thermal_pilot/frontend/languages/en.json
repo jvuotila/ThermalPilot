@@ -2,6 +2,8 @@
   "language": "en",
   "name": "English",
   "messages": {
+    "Use custom airflow settings": "Use custom airflow settings",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.",
     "Away": "Away",
     "Electricity prices from now": "Electricity prices from now",
     "Thermostat control error": "Thermostat control error",

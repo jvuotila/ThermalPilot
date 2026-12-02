@@ -2,6 +2,8 @@
   "language": "ro",
   "name": "Română",
   "messages": {
+    "Use custom airflow settings": "Folosește setări proprii pentru fluxul de aer",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Folosește viteza ventilatorului și direcția aerului din zonă la încălzire și în așteptare. Când opțiunea este oprită, se folosesc setările comune.",
     "Away": "Absență",
     "Automatic absence active": "Absență automată activă",
     "Calendar absence active": "Absență programată activă",

@@ -2,6 +2,8 @@
   "language": "bg",
   "name": "Български",
   "messages": {
+    "Use custom airflow settings": "Собствени настройки на въздушния поток",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Използва настройките на зоната за скорост и посока при отопление и в готовност. При изключване се използват общите настройки.",
     "Away": "Отсъствие",
     "Automatic absence active": "Автоматичното отсъствие е активно",
     "Calendar absence active": "Планираното отсъствие е активно",

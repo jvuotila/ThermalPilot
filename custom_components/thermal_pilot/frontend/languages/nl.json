@@ -2,6 +2,8 @@
   "language": "nl",
   "name": "Nederlands",
   "messages": {
+    "Use custom airflow settings": "Eigen luchtstroominstellingen gebruiken",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Gebruikt bij verwarmen en in stand-by de ventilatorsnelheid en luchtstroomrichting van de zone. Als de optie uitstaat, gelden de gedeelde instellingen.",
     "Away": "Afwezigheid",
     "Automatic absence active": "Automatische afwezigheid is actief",
     "Calendar absence active": "Geplande afwezigheid is actief",

@@ -2,6 +2,8 @@
   "language": "fi",
   "name": "Finnish",
   "messages": {
+    "Use custom airflow settings": "Käytä omia puhallusasetuksia",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Käyttää tämän vyöhykkeen puhallusnopeutta ja suuntausta lämmityksessä ja valmiustilassa. Kun kytkin on pois päältä, vyöhyke käyttää yhteisiä asetuksia.",
     "Away": "Poissaolo",
     "Electricity prices from now": "Voimassa oleva sähkön hintatieto",
     "Thermostat control error": "Termostaatin ohjausvirhe",

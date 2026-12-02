@@ -2,6 +2,8 @@
   "language": "sr",
   "name": "Српски",
   "messages": {
+    "Use custom airflow settings": "Koristi sopstvena podešavanja strujanja vazduha",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Pri grejanju i u stanju pripravnosti koristi brzinu ventilatora i smer vazduha zone. Kada je opcija isključena, važe zajednička podešavanja.",
     "Away": "Одсуство",
     "Automatic absence active": "Аутоматско одсуство је активно",
     "Calendar absence active": "Заказано одсуство је активно",

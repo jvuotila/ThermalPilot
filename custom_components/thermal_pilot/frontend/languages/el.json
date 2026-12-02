@@ -2,6 +2,8 @@
   "language": "el",
   "name": "Ελληνικά",
   "messages": {
+    "Use custom airflow settings": "Χρήση προσαρμοσμένων ρυθμίσεων ροής αέρα",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Χρησιμοποιεί την ταχύτητα και την κατεύθυνση ροής της ζώνης στη θέρμανση και στην αναμονή. Όταν είναι ανενεργό, ισχύουν οι κοινές ρυθμίσεις.",
     "Away": "Απουσία",
     "Automatic absence active": "Η αυτόματη απουσία είναι ενεργή",
     "Calendar absence active": "Η προγραμματισμένη απουσία είναι ενεργή",

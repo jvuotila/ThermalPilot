@@ -2,6 +2,8 @@
   "language": "it",
   "name": "Italiano",
   "messages": {
+    "Use custom airflow settings": "Usa impostazioni di ventilazione dedicate",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Usa la velocità della ventola e la direzione del flusso della zona durante il riscaldamento e in standby. Se disattivata, si applicano le impostazioni condivise.",
     "Away": "Assenza",
     "Automatic absence active": "Assenza automatica attiva",
     "Calendar absence active": "Assenza programmata attiva",

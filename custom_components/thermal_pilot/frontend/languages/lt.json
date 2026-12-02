@@ -2,6 +2,8 @@
   "language": "lt",
   "name": "Lietuvių",
   "messages": {
+    "Use custom airflow settings": "Naudoti atskirus oro srauto nustatymus",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Šildant ir budėjimo režimu naudojamas zonos ventiliatoriaus greitis ir oro srauto kryptis. Išjungus taikomi bendri nustatymai.",
     "Away": "Išvyka",
     "Automatic absence active": "Automatinė išvyka aktyvi",
     "Calendar absence active": "Suplanuota išvyka aktyvi",

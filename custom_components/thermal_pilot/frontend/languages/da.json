@@ -2,6 +2,8 @@
   "language": "da",
   "name": "Dansk",
   "messages": {
+    "Use custom airflow settings": "Brug egne luftstrømsindstillinger",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Bruger zonens blæserhastighed og luftretning ved opvarmning og standby. Når funktionen er slået fra, gælder de fælles indstillinger.",
     "Away": "Fravær",
     "Automatic absence active": "Automatisk fravær er aktivt",
     "Calendar absence active": "Planlagt fravær er aktivt",

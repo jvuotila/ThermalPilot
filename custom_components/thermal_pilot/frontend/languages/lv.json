@@ -2,6 +2,8 @@
   "language": "lv",
   "name": "Latviešu",
   "messages": {
+    "Use custom airflow settings": "Izmantot atsevišķus gaisa plūsmas iestatījumus",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Apkures un gaidstāves laikā izmanto zonas ventilatora ātrumu un gaisa plūsmas virzienu. Izslēdzot izmanto kopīgos iestatījumus.",
     "Away": "Prombūtne",
     "Automatic absence active": "Automātiskā prombūtne ir aktīva",
     "Calendar absence active": "Ieplānotā prombūtne ir aktīva",

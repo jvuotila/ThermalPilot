@@ -2,6 +2,8 @@
   "language": "et",
   "name": "Eesti",
   "messages": {
+    "Use custom airflow settings": "Kasuta oma õhuvooluseadeid",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Kütmisel ja ooterežiimis kasutatakse tsooni ventilaatori kiirust ja õhu suunda. Väljalülitamisel kehtivad ühised seaded.",
     "Away": "Eemalolek",
     "Automatic absence active": "Automaatne eemalolek on aktiivne",
     "Calendar absence active": "Ajastatud eemalolek on aktiivne",

@@ -2,6 +2,8 @@
   "language": "de",
   "name": "Deutsch",
   "messages": {
+    "Use custom airflow settings": "Eigene Luftstromeinstellungen verwenden",
+    "Use this zone’s fan speed and swing settings during heating and standby. When off, the zone uses the shared settings.": "Verwendet beim Heizen und im Standby die Lüfterstufe und Luftstromrichtung dieser Zone. Ist die Option aus, gelten die gemeinsamen Einstellungen.",
     "Away": "Abwesenheit",
     "Automatic absence active": "Automatische Abwesenheit ist aktiv",
     "Calendar absence active": "Geplante Abwesenheit ist aktiv",
