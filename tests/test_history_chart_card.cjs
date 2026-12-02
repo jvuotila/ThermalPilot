@@ -82,7 +82,7 @@ const turn = () => new Promise(setImmediate);
   assert.match(html(), /data-history-plan-toggle[\s\S]*data-history-period/);
   await turn();
   assert.equal(requests[0].history_hours, 48);
-  assert.match(html(), /Heating &lt;history&gt;/);
+  assert.match(html(), /<h1 class="card-header" data-user-text>Heating &lt;history&gt;<\/h1>/);
   assert.match(html(), /class="chart-toolbar"[\s\S]*data-history-plan-toggle[\s\S]*data-history-period[\s\S]*data-outdoor-history/);
   assert.match(html(), /data-current-total-price/);
   for (const name of ['Kitchen','Air pump','Living room stove','Garage']) assert.ok(html().includes(name));

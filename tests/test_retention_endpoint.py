@@ -61,6 +61,7 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([event[0] for event in events],['paths','module','module','module','module','module','module','view'])
         self.assertIn('/thermal_pilot/heat-retention-card.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/localization.js',[path[0] for path in events[0][1]])
+        self.assertIn('/thermal_pilot/card-header.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/languages',[path[0] for path in events[0][1]])
         self.assertEqual(events[1][1],'/thermal_pilot/heat-retention-card.js?v=test-version')
 

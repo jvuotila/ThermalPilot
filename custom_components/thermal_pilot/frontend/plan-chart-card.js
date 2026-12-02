@@ -1,6 +1,7 @@
 // Share the Plan chart renderer, localization and hover details with the panel.
 // Use the same versioned module URL as the sidebar; custom elements register only once.
 await import(new URL(`./panel.js${new URL(import.meta.url).search}`, import.meta.url));
+const {cardHeaderStyle} = await import(new URL(`./card-header.js${new URL(import.meta.url).search}`, import.meta.url));
 (() => {
 const Panel=customElements.get('thermal-pilot-panel');
 const tpI18n=globalThis.__thermalPilotLocalization;
@@ -10,7 +11,7 @@ const toggleFields=['show_weather','show_prices','show_manual_controls','show_co
 function validate(value){
  for(const key of toggleFields)if(value[key]!==undefined&&typeof value[key]!=='boolean')throw Error(key+' must be a boolean.');
  if(value.language!==undefined&&value.language!=='auto'&&!Object.hasOwn(cardLanguages,value.language))throw Error('Invalid card language.');if(value.title!==undefined&&typeof value.title!=='string')throw Error('title must be text.');if(value.entry_id!==undefined&&typeof value.entry_id!=='string')throw Error('entry_id must be text.');return {...value};}
-const css=`:host{display:block;color:var(--primary-text-color,#213547);font:14px system-ui}*{box-sizing:border-box}ha-card{display:block;overflow:hidden;border-radius:var(--ha-card-border-radius,12px);background:var(--ha-card-background,var(--card-background-color,#edf4fa));border:1px solid var(--ha-card-border-color,var(--divider-color,#bccbd0));box-shadow:var(--ha-card-box-shadow,0 2px 5px #0000000a)}.title{margin:0;padding:20px 20px 4px;font-size:var(--ha-card-header-font-size,20px);line-height:1.4;font-weight:500;overflow-wrap:anywhere}.price-card{padding:8px 12px 12px;margin:0!important;background:transparent!important;border:0}.price-chart-viewport svg text{font-family:system-ui}.chart-tooltip{position:fixed;z-index:10000;pointer-events:none;max-width:min(360px,calc(100vw - 24px));padding:10px 12px;border-radius:8px;background:#213547;color:white;white-space:pre-line;line-height:1.5;box-shadow:0 4px 16px #0004}.chart-tooltip[hidden]{display:none}.message{padding:20px;color:var(--secondary-text-color,#526b75)}`;
+const css=`:host{display:block;color:var(--primary-text-color,#213547);font-size:14px}*{box-sizing:border-box}ha-card{display:block;overflow:hidden;border-radius:var(--ha-card-border-radius,12px);background:var(--ha-card-background,var(--card-background-color,#edf4fa));border:1px solid var(--ha-card-border-color,var(--divider-color,#bccbd0));box-shadow:var(--ha-card-box-shadow,0 2px 5px #0000000a)}${cardHeaderStyle}.price-card,.message{font-family:system-ui}.price-card{padding:8px 12px 12px;margin:0!important;background:transparent!important;border:0}.price-chart-viewport svg text{font-family:system-ui}.chart-tooltip{position:fixed;z-index:10000;pointer-events:none;max-width:min(360px,calc(100vw - 24px));padding:10px 12px;border-radius:8px;background:#213547;color:white;white-space:pre-line;line-height:1.5;box-shadow:0 4px 16px #0004}.chart-tooltip[hidden]{display:none}.message{padding:20px;color:var(--secondary-text-color,#526b75)}`;
 class PlanChartCard extends Panel{
  constructor(){super();this._config={};this._request=0;this._connected=false;this.loaded=true;this.settings={language:'en',rooms:[],heating_zones:[]};}
  static getStubConfig(){return {};}
@@ -74,7 +75,7 @@ class PlanChartCard extends Panel{
   this.settings.language=this._config.language&&this._config.language!=='auto'?this._config.language:this._integrationLanguage||this.settings.language||'en';
   const language=this.settings?.language||this._hass?.language||'en',t=text=>tpI18n.cardText(text,language);tpI18n.watch(this,language);
   let message=this._error?(t("Unable to load ThermalPilot data.")):!this.info?(t("Loading…")):this.info.requires_selection?(t("Choose a ThermalPilot integration in the card settings.")):!this.info.entries?.length?(t("ThermalPilot is not loaded.")):null;
-  this.shadowRoot.innerHTML=`<style>${css}</style><ha-card>${this._config.title?.trim()?`<h2 class="title" data-user-text>${esc(this._config.title)}</h2>`:''}${message?`<div class="message" role="status">${esc(message)}</div>`:this.priceChart()}</ha-card>`;
+  this.shadowRoot.innerHTML=`<style>${css}</style><ha-card>${this._config.title?.trim()?`<h1 class="card-header" data-user-text>${esc(this._config.title)}</h1>`:''}${message?`<div class="message" role="status">${esc(message)}</div>`:this.priceChart()}</ha-card>`;
   if(!message){this.translateRoot(this.shadowRoot);this.mountPriceChartSizing();const svg=this.shadowRoot.querySelector('svg');this._chartHeight=Number(svg?.getAttribute('height'))||svg?.getBoundingClientRect?.().height||400;}
  }
 }

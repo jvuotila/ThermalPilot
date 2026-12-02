@@ -42,7 +42,8 @@ const sample={language:'fi',entries:[{entry_id:'one',title:'Home'}],rooms:[room(
  picker.rootNode={host:{localName:'hui-card-preview'}};
  picker.render();
  assert.deepEqual(columns(),['room','loss_6h','drop_1c','cooling_speed']);
- const titled=new Card();titled.setConfig({title:'My <garage> & rooms'});assert.match(titled.shadowRoot.innerHTML,/<h2 class="title">My &lt;garage&gt; &amp; rooms<\/h2>/);
+ const titled=new Card();titled.setConfig({title:'My <garage> & rooms'});assert.match(titled.shadowRoot.innerHTML,/<h1 class="card-header">My &lt;garage&gt; &amp; rooms<\/h1>/);
+ assert.match(titled.shadowRoot.innerHTML, /@container\(max-width:650px\)\{[\s\S]*?padding-inline-start:calc\(var\(--compact-table-padding\) \+ var\(--compact-cell-padding\)\)/);
  titled.setConfig({title:'   '});assert.doesNotMatch(titled.shadowRoot.innerHTML,/<h2/);
  assert.throws(()=>titled.setConfig({title:123}),/title must be text/);
  // An old integration response must not overwrite a newly selected integration.

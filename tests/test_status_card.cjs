@@ -64,7 +64,7 @@ const turn = () => new Promise(setImmediate);
   await turn();
   const html = () => card.shadowRoot.innerHTML;
   assert.equal(requests, 1);
-  assert.match(html(), /class="card-header">ThermalPilot &lt;tila&gt;/);
+  assert.match(html(), /<h1 class="card-header">ThermalPilot &lt;tila&gt;<\/h1>/);
   assert.match(html(), /Aktiivinen: Poissaolo/);
   card.setConfig({title: 'ThermalPilot <tila>', language: 'en'});
   assert.match(html(), /Active: Away/);

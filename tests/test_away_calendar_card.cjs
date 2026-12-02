@@ -53,7 +53,7 @@ const turn = () => new Promise(setImmediate);
   const count = () => [...html().matchAll(/<li>/g)].length;
   assert.equal(calls[0].type, 'thermal_pilot/away_calendar_card');
   assert.deepEqual({...card.getGridOptions()}, {columns: 12, min_columns: 3, rows: 'auto'});
-  assert.match(html(), /class="card-header">Matkat &lt;tänä vuonna&gt;/);
+  assert.match(html(), /<h1 class="card-header">Matkat &lt;tänä vuonna&gt;<\/h1>/);
   assert.match(html(), /id="list-heading">Poissaolot/);
   assert.equal(count(), 5);
   assert.match(html(), /<\/time><\/span>\s*<span class="active-label">Aktiivinen/);

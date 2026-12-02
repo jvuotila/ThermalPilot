@@ -1,4 +1,5 @@
 await import(new URL(`./panel.js${new URL(import.meta.url).search}`, import.meta.url));
+const {cardHeaderStyle} = await import(new URL(`./card-header.js${new URL(import.meta.url).search}`, import.meta.url));
 
 const cardType = 'thermal-pilot-history-card';
 const Panel = customElements.get('thermal-pilot-panel');
@@ -19,15 +20,11 @@ function validateConfig(config) {
 }
 
 const style = `
-  :host{display:block;align-self:start;min-width:0;color:var(--primary-text-color,#213547);font:14px system-ui}
+  :host{display:block;align-self:start;min-width:0;color:var(--primary-text-color,#213547);font-size:14px}
   *{box-sizing:border-box}
   ha-card{display:block}
-  .card-header{
-    color:var(--ha-card-header-color,var(--primary-text-color,#213547));text-align:var(--ha-stack-title-text-align,start);
-    font-family:var(--ha-card-header-font-family,inherit);font-size:var(--ha-card-header-font-size,var(--ha-font-size-2xl,24px));
-    font-weight:var(--ha-font-weight-normal,400);line-height:var(--ha-line-height-condensed,1.2);
-    letter-spacing:-.012em;margin:0;padding:24px 16px 12px;overflow-wrap:anywhere
-  }
+  ${cardHeaderStyle}
+  .price-card,.message{font-family:system-ui}
   :host .price-card{
     --tp-chart-card:transparent;
     --tp-chart-surface:transparent;

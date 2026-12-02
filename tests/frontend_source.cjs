@@ -7,7 +7,10 @@ function localizationSource(){
  return `if(!globalThis.__thermalPilotLocalization){(()=>{${runtime}\n${JSON.stringify(catalogs).replace(/</g,'\\u003c')}.forEach(catalog=>localization.install(catalog));})();}\n`;
 }
 function readFrontendSource(file){
- return localizationSource()+fs.readFileSync(file,'utf8').replace(/^await import\(.*$/gm,'');
+ const headerSource=fs.readFileSync(path.join(root,'card-header.js'),'utf8').replace(/^export const /m,'var ');
+ return localizationSource()+fs.readFileSync(file,'utf8')
+  .replace(/^await import\(.*$/gm,'')
+  .replace(/^const \{cardHeaderStyle\} = await import\(.*$/m,()=>headerSource);
 }
 module.exports={readFrontendSource,localizationSource};
 if(require.main===module)process.stdout.write(readFrontendSource(path.join(root,process.argv[2]||'panel.js')));

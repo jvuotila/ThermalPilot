@@ -32,6 +32,8 @@ async def async_setup_entry(hass, entry):
                 str(Path(__file__).parent/'frontend'/'panel.js'),
                 False
             ),
+            StaticPathConfig('/thermal_pilot/card-header.js',
+                str(Path(__file__).parent/'frontend'/'card-header.js'), False),
             StaticPathConfig('/thermal_pilot/plan-chart-card.js',
                 str(Path(__file__).parent/'frontend'/'plan-chart-card.js'), False),
             StaticPathConfig('/thermal_pilot/history-chart-card.js',

@@ -1,4 +1,5 @@
 await import(new URL(`./panel.js${new URL(import.meta.url).search}`, import.meta.url));
+const {cardHeaderStyle} = await import(new URL(`./card-header.js${new URL(import.meta.url).search}`, import.meta.url));
 
 const cardType = 'thermal-pilot-status-card';
 const Panel = customElements.get('thermal-pilot-panel');
@@ -29,15 +30,7 @@ function validateConfig(config) {
 const styles = `
   :host{display:block;min-width:0;container-type:inline-size;color:var(--primary-text-color,#212121);font-size:14px}
   *{box-sizing:border-box}
-  .card-header{
-    color:var(--ha-card-header-color,var(--primary-text-color,#212121));
-    text-align:var(--ha-stack-title-text-align,start);
-    font-family:var(--ha-card-header-font-family,inherit);
-    font-size:var(--ha-card-header-font-size,var(--ha-font-size-2xl,24px));
-    font-weight:var(--ha-font-weight-normal,400);
-    letter-spacing:-.012em;line-height:var(--ha-line-height-condensed,1.2);
-    margin:0;padding:24px 16px 16px;overflow-wrap:anywhere;
-  }
+  ${cardHeaderStyle}
   ha-card{display:block;padding:16px}
   .badges{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
   .setting-help{min-width:0;max-width:100%}
