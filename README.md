@@ -363,10 +363,12 @@ location tracking correctly in Home Assistant first. Unknown or unavailable
 counts pause automatic absence detection and restore normal automatic targets.
 The confirmed absence timer survives restarts.
 
-After saving the presence zone, Home Assistant automations can turn the
-**Automatic away detection** switch on or off with `switch.turn_on` and
-`switch.turn_off`. The switch and the ThermalPilot panel share the saved
-setting. Calendar bookings still work when automatic detection is off.
+After saving the presence zone, target `switch.thermalpilot_automatic_away_detection`
+in your Home Assistant automations. Use `switch.turn_on` to enable automatic
+away detection and `switch.turn_off` to disable it. The switch and the
+ThermalPilot panel stay in sync. Calendar bookings still work when automatic
+detection is off. If Home Assistant assigned a different entity ID, use the
+ID shown for **Automatic away detection** on the ThermalPilot device page.
 
 The header calendar icon opens a date-range calendar with start and end times.
 Picking dates fills in 08:00 for the start and 16:00 for the end. Both times

@@ -12,12 +12,20 @@ Replace files in `docs/screenshots/` using these stable names:
 | electricity-and-heating.png | Plan: hourly weather, electricity prices, heating, cooling and striped suggestions |
 | electricity-and-heating-history.png | History: recorded and suggested heating, zone activity and garages |
 | room-heat-retention.png | Sortable heat-retention estimates with numeric alignment and cooling-speed badges |
-| room-plan.png | Expanded room on Plan |
+| room-plan.png | Expanded room on Plan with thermostat timing and a temperature forecast |
 | room-history.png | Expanded room on History, including saved forecast accuracy |
 | integration-settings.png | ThermalPilot settings |
 | house-heating-settings.png | House heating settings |
 | shared-room-settings.png | Shared room settings |
 | rooms-settings.png | Rooms container with one room expanded |
+| heating-zones-settings.png | Zones container with one heat-pump zone expanded |
+| fireplaces-settings.png | Fireplaces container with one fireplace expanded |
+| heat-retention-card.png | Heat-retention dashboard card with cooling-speed badges |
+| heating-plan-card.png | Heating-plan dashboard card with weather, prices and timelines |
+| history-card.png | Heating-history dashboard card with period controls |
+| manual-heating-card.png | Manual-heating dashboard card with room buttons |
+| away-calendar-card.png | Away-calendar dashboard card with active and upcoming absences |
+| status-card.png | Status dashboard card with active live control |
 
 Use a configured Home Assistant installation or the local preview with clearly
 identified example data. Manually supplied captures are supported when automated

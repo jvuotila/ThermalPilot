@@ -11,15 +11,15 @@ defaults or measured performance claims.
 
 ### Room heat retention
 
-![Sortable room heat-retention estimates with cooling-speed badges and a separate garage row](screenshots/room-heat-retention.png)
+![Sortable room heat-retention estimates with cooling-speed badges and a separate garage section](screenshots/room-heat-retention.png)
 
 ### Room plan
 
-![Compact room plan with measured and target temperatures, thermostat changes and a temperature forecast](screenshots/room-plan.png)
+![Room plan with measured and target temperatures, thermostat timing and a temperature forecast in the Finnish interface](screenshots/room-plan.png)
 
 ### Heating history
 
-![Recorded heating and cooling alongside suggested heating, grouped into rooms, zones and garages](screenshots/electricity-and-heating-history.png)
+![Recorded heating and cooling alongside suggested heating, grouped into rooms, zones, fireplaces and garages](screenshots/electricity-and-heating-history.png)
 
 ### Room history
 
@@ -50,6 +50,10 @@ defaults or measured performance claims.
 
 ![Heating-zone configuration with heat pump, room membership and tariff strategy](screenshots/heating-zones-settings.png)
 
+### Fireplaces
+
+![Fireplace configuration with temperature and activity sensors and a list of rooms warmed by the fireplace](screenshots/fireplaces-settings.png)
+
 </details>
 
 <details>
@@ -57,10 +61,26 @@ defaults or measured performance claims.
 
 ### Heat retention card
 
-![Home Assistant heat-retention card editor with an optional title and selectable columns](screenshots/heat-retention-card.png)
+![Compact heat-retention dashboard card with room names and cooling-speed badges](screenshots/heat-retention-card.png)
 
 ### Heating plan card
 
-![Home Assistant heating-plan card editor with an optional title and compact room, garage and zone timelines](screenshots/heating-plan-card.png)
+![Heating-plan dashboard card with COP, weather, prices and heating timelines](screenshots/heating-plan-card.png)
+
+### History card
+
+![Heating-history dashboard card with outdoor temperature, electricity prices, recorded activity and period controls](screenshots/history-card.png)
+
+### Manual heating card
+
+![Manual-heating dashboard card with room buttons arranged in two columns](screenshots/manual-heating-card.png)
+
+### Away calendar card
+
+![Away-calendar dashboard card with an active absence, upcoming absences and pagination](screenshots/away-calendar-card.png)
+
+### Status card
+
+![ThermalPilot status dashboard card showing active live control](screenshots/status-card.png)
 
 </details>
