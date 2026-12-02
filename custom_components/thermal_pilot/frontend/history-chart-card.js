@@ -25,13 +25,12 @@ const style = `
   ha-card{display:block}
   ${cardHeaderStyle}
   .price-card,.message{font-family:system-ui}
-  :host .price-card{
-    --tp-chart-card:transparent;
-    --tp-chart-surface:transparent;
-    padding:12px;margin:0!important;border-radius:inherit
-  }
+  .price-card{padding:4px 8px 12px;margin:0!important;border-radius:inherit}
   .price-chart-viewport svg text{font-family:system-ui}
-  .chart-toolbar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:12px 20px;margin:12px 0}
+  .history-card-header{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;padding:16px 16px 4px}
+  .history-card-header .card-header{flex:1 1 12rem;min-width:0;padding:0}
+  .history-card-header .chart-toolbar{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;
+    gap:8px 20px;margin:0;margin-inline-start:auto;max-width:100%;font-family:system-ui}
   .history-period,.history-plan-toggle{display:inline-flex;align-items:center;gap:8px}
   .history-period select{
     appearance:none;-webkit-appearance:none;min-width:125px;margin:0;padding:8px 36px 8px 12px;
@@ -175,8 +174,11 @@ class HistoryChartCard extends Panel {
     const focusSelector = focused?.matches('[data-history-plan-toggle]') ? '[data-history-plan-toggle]'
       : focused?.matches('[data-history-period]') ? '[data-history-period]' : null;
     this.shadowRoot.innerHTML = `<style>${style}</style><ha-card>
-      ${title ? `<h1 class="card-header" data-user-text>${escapeText(title)}</h1>` : ''}
-      ${ready ? this.priceChart() : `<section class="price-card">${this.historyChartToolbar()}</section>`}
+      <header class="history-card-header">
+        ${title ? `<h1 class="card-header" data-user-text>${escapeText(title)}</h1>` : ''}
+        ${this.historyChartToolbar()}
+      </header>
+      ${ready ? this.priceChart() : ''}
       ${message ? `<div class="message" role="status" data-user-text>${message}</div>` : ''}
     </ha-card>`;
     this.shadowRoot.querySelector('[data-history-plan-toggle]')?.addEventListener('change', event =>

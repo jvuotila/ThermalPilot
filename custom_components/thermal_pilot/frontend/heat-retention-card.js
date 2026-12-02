@@ -2,10 +2,8 @@ await import(new URL(`./localization.js${new URL(import.meta.url).search}`, impo
 const {cardHeaderStyle} = await import(new URL(`./card-header.js${new URL(import.meta.url).search}`, import.meta.url));
 /* Read-only ThermalPilot dashboard card. No thermostat or settings commands. */
 (() => {
-const tooltipInfoIcon='<svg class="status-info" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="M10 9v5"/><circle class="status-info-dot" cx="10" cy="6" r="1"/></svg>';
 const optionalColumns=['loss_6h','drop_1c','cooling_speed'];
 const labels={room:'Room',loss_6h:'6-hour loss',drop_1c:'1°C drop',cooling_speed:'Cooling speed'};
-const constructionLabels={wooden_detached:'Wooden detached house',masonry_detached:'Masonry detached house',concrete_apartment:'Concrete-element apartment building',heavy_masonry_apartment:'Heavy masonry apartment building'};
 const tpI18n=globalThis.__thermalPilotLocalization;
 const cardLanguages=tpI18n.languageNames;
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,7 +28,22 @@ function config(value){
  return {...value,columns:['room',...new Set((value.columns??optionalColumns).filter(key=>key!=='room'&&key!=='model'))]};
 }
 // Align the preview under its heading when the card picker centers shorter cards.
-const styles=`[data-column="loss_6h"],[data-column="drop_1c"]{text-align:right;font-variant-numeric:tabular-nums}th[data-column="loss_6h"] button,th[data-column="drop_1c"] button{justify-content:flex-end;text-align:right;width:100%}th,td{vertical-align:middle}.status-info{display:inline-block;vertical-align:middle;width:14px;height:14px;margin-left:6px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}.status-info-dot{fill:currentColor;stroke:none}.rating:focus-visible{outline:2px solid var(--primary-color,#087c85);outline-offset:2px}:host{display:block;align-self:start;min-width:0;container-type:inline-size;color:var(--primary-text-color,#213547)}ha-card{display:block;overflow:hidden;background:var(--ha-card-background,var(--card-background-color,#f5f9f8));border-radius:var(--ha-card-border-radius,12px);border:1px solid var(--ha-card-border-color,var(--divider-color,#d6dfe2));box-shadow:var(--ha-card-box-shadow,0 2px 5px #0000000a)}${cardHeaderStyle}.scroll,.empty{font:var(--paper-font-body1_-_font-size,14px) var(--paper-font-body1_-_font-family,system-ui)}.scroll{overflow-x:auto;padding:12px}table{width:100%;border-collapse:collapse;font:inherit;color:inherit}th,td{padding:10px 9px;text-align:left;border-bottom:1px solid var(--divider-color,#d6dfe2);white-space:nowrap}th{background:linear-gradient(#00857714,#00857714),var(--card-background-color,#f5f9f8);font-weight:600}tbody tr:nth-child(even){background:#0085770a}tbody tr.garage{background:linear-gradient(#91785e38,#91785e38),var(--card-background-color,#f5f9f8)}tbody tr:last-child td{border-bottom:0}button{font:inherit;color:inherit;font-weight:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;gap:6px;align-items:center;text-align:left}button:focus-visible{outline:2px solid var(--primary-color,#087c85);outline-offset:4px}.rating{font-size:12px;font-weight:600;display:inline-block;padding:6px 18px 6px 9px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%)}.very-fast{background:#f7d5da;color:#922030}.fast{background:#ffdfb0;color:#78410d}.moderate{background:#fff2ac;color:#685614}.slow{background:#dcedc6;color:#375421}.very-slow{background:#bce8cc;color:#1b5935}.learning{background:#e6ecee;color:#526b75;clip-path:none;border-radius:4px;padding-right:9px}.loss{display:inline-block;min-width:0;text-align:right}.bar{display:inline-block;width:60px;height:6px;background:#829aa320;border-radius:6px;margin-right:10px;vertical-align:middle;overflow:hidden}.bar i{display:block;height:100%;background:#438fa5;border-radius:6px}.empty{text-align:center;color:var(--secondary-text-color,#60737b);white-space:normal;padding:20px}`;
+const styles=`[data-column="loss_6h"],[data-column="drop_1c"]{text-align:right;font-variant-numeric:tabular-nums}th[data-column="loss_6h"] button,th[data-column="drop_1c"] button{justify-content:flex-end;text-align:right;width:100%}th,td{vertical-align:middle}:host{display:block;align-self:start;min-width:0;container-type:inline-size;color:var(--primary-text-color,#213547)}ha-card{display:block;overflow:hidden;background:var(--ha-card-background,var(--card-background-color,#f5f9f8));border-radius:var(--ha-card-border-radius,12px);border:1px solid var(--ha-card-border-color,var(--divider-color,#d6dfe2));box-shadow:var(--ha-card-box-shadow,0 2px 5px #0000000a)}${cardHeaderStyle}.scroll,.empty{font:var(--paper-font-body1_-_font-size,14px) var(--paper-font-body1_-_font-family,system-ui)}.scroll{overflow-x:auto;padding:12px}table{width:100%;border-collapse:collapse;font:inherit;color:inherit}th,td{padding:10px 9px;text-align:left;border-bottom:1px solid var(--divider-color,#d6dfe2);white-space:nowrap}th{background:linear-gradient(#00857714,#00857714),var(--card-background-color,#f5f9f8);font-weight:600}tbody tr:nth-child(even){background:#0085770a}tbody tr.garage{background:linear-gradient(#91785e38,#91785e38),var(--card-background-color,#f5f9f8)}tbody tr:last-child td{border-bottom:0}button{font:inherit;color:inherit;font-weight:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;gap:6px;align-items:center;text-align:left}button:focus-visible{outline:2px solid var(--primary-color,#087c85);outline-offset:4px}
+.rating{
+ --rating-tip-width:10px;
+ display:inline-block;
+ padding:6px calc(var(--rating-tip-width) + 8px) 6px 9px;
+ font-size:12px;
+ font-weight:600;
+ clip-path:polygon(0 0,calc(100% - var(--rating-tip-width)) 0,100% 50%,calc(100% - var(--rating-tip-width)) 100%,0 100%);
+}
+.very-fast{background:#f7d5da;color:#922030}
+.fast{background:#ffdfb0;color:#78410d}
+.moderate{background:#fff2ac;color:#685614}
+.slow{background:#dcedc6;color:#375421}
+.very-slow{background:#bce8cc;color:#1b5935}
+.rating.learning{--rating-tip-width:0px;background:#e6ecee;color:#526b75;clip-path:none;border-radius:4px}
+.loss{display:inline-block;min-width:0;text-align:right}.bar{display:inline-block;width:60px;height:6px;background:#829aa320;border-radius:6px;margin-right:10px;vertical-align:middle;overflow:hidden}.bar i{display:block;height:100%;background:#438fa5;border-radius:6px}.empty{text-align:center;color:var(--secondary-text-color,#60737b);white-space:normal;padding:20px}`;
 // HA's editor preview can be narrow even on a wide desktop screen. Base the
 // compact table on the card width so selected columns remain visible there too.
 const compactStyles=`@container(max-width:650px){
@@ -38,14 +51,19 @@ const compactStyles=`@container(max-width:650px){
  .card-header{padding-inline-start:calc(var(--compact-table-padding) + var(--compact-cell-padding));text-align:start}
  .scroll{padding:var(--compact-table-padding)}
  table{table-layout:fixed;font-size:12px}
+ th[data-column="cooling_speed"]:nth-child(2):last-child{width:58%}
  th,td{padding:9px var(--compact-cell-padding);white-space:normal;overflow-wrap:anywhere}
  th button{width:100%;gap:3px;align-items:flex-start}
  th button span:first-child{min-width:0}
  th button span[aria-hidden]{flex-shrink:0}
  .bar{display:none}
- .rating{box-sizing:border-box;max-width:100%;padding:5px 6px;white-space:normal}
- .rating{clip-path:none;border-radius:4px}
- .status-info{margin-left:3px;width:12px;height:12px}
+ .rating{
+  --rating-tip-width:7px;
+  box-sizing:border-box;
+  max-width:100%;
+  padding:5px calc(var(--rating-tip-width) + 6px) 5px 6px;
+  white-space:normal;
+ }
 }`;
 class RetentionCard extends HTMLElement{
  constructor(){super();this.attachShadow({mode:'open'});this._config=config({});this._sort={key:'room',direction:1};this._request=0;this._connected=false;}
@@ -88,19 +106,7 @@ class RetentionCard extends HTMLElement{
   if((key==='loss_6h'||key==='drop_1c')&&badge.level==='learning')return '';
   if(key==='loss_6h')return `<span class="bar" aria-hidden="true"><i style="width:${Number.isFinite(v.drop_6h)?Math.max(0,Math.min(100,100*v.drop_6h/max)):0}%"></i></span><span class="loss">${this.historyValue(room,'drop_6h',number(v.drop_6h))}${Number.isFinite(v.drop_6h)?' °C':''}</span>`;
   if(key==='drop_1c')return `${this.historyValue(room,'hours_per_degree',number(v.hours_per_degree))}${Number.isFinite(v.hours_per_degree)?' '+esc(this.t('hours')):''}`;
-  if(key==='cooling_speed'){
-   let detail;
-   if(badge.level==='learning'){
-    detail=this.t('Waiting for learned heat-loss parameters.');
-   }else if(Number.isFinite(v.reference_hours)&&v.reference_hours>0){
-    const construction=this.t(constructionLabels[v.reference_type]||v.reference_type);
-    const ratio=v.hours_per_degree/v.reference_hours;
-    detail=this.t('Relative to construction reference:')+' '+construction+' · '+v.reference_hours.toFixed(1)+' h · '+ratio.toFixed(2)+'× '+this.t('reference cooling time')+'. '+this.t('Not an energy-efficiency or insulation class.');
-   }else{
-    detail=this.t('Provisional cooling-speed band for the reference test; not an energy-efficiency or insulation class.');
-   }
-   return `<span class="rating ${badge.level}" tabindex="0" title="${esc(detail)}">${esc(this.t(badge.label))}${tooltipInfoIcon}</span>`;
-  }
+  if(key==='cooling_speed')return `<span class="rating ${badge.level}">${esc(this.t(badge.label))}</span>`;
   return '';
  }
  render(){

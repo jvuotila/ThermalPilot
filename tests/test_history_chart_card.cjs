@@ -79,15 +79,19 @@ const turn = () => new Promise(setImmediate);
   card.hass = hass;
   card.connectedCallback();
   const html = () => card.shadowRoot.innerHTML;
-  assert.match(html(), /data-history-plan-toggle[\s\S]*data-history-period/);
+  const header = () => html().match(/<header class="history-card-header">([\s\S]*?)<\/header>/)[1];
+  assert.match(header(), /<h1[^>]*>Heating &lt;history&gt;<\/h1>[\s\S]*data-history-plan-toggle[\s\S]*data-history-period/);
   await turn();
   assert.equal(requests[0].history_hours, 48);
-  assert.match(html(), /<h1 class="card-header" data-user-text>Heating &lt;history&gt;<\/h1>/);
+  assert.match(header(), /<h1 class="card-header" data-user-text>Heating &lt;history&gt;<\/h1>[\s\S]*data-history-plan-toggle[\s\S]*data-history-period/);
+  assert.equal((html().match(/data-history-plan-toggle/g) || []).length, 1);
+  assert.equal((html().match(/data-history-period/g) || []).length, 1);
   assert.match(html(), /class="chart-toolbar"[\s\S]*data-history-plan-toggle[\s\S]*data-history-period[\s\S]*data-outdoor-history/);
   assert.match(html(), /data-current-total-price/);
   for (const name of ['Kitchen','Air pump','Living room stove','Garage']) assert.ok(html().includes(name));
   assert.doesNotMatch(html(), /class="retention-help chart-help"/);
-  assert.match(html(), /:host \.price-card\s*\{\s*--tp-chart-card:transparent;\s*--tp-chart-surface:transparent;/);
+  assert.match(html(), /\.price-card\{--tp-chart-card:transparent;--tp-chart-surface:transparent;/);
+  assert.match(html(), /class="price-chart-viewport" style="[^"]*padding:12px 0px"/);
   assert.match(html(), /data-zone-period="heat"/);
   assert.match(html(), /data-zone-period="cool"/);
   assert.doesNotMatch(html(), /data-manual-id/);
@@ -97,6 +101,7 @@ const turn = () => new Promise(setImmediate);
   panel.history = response.history;
   panel.historyHours = card.historyHours;
   assert.match(panel.priceChart(true), /class="retention-help chart-help"/);
+  assert.match(panel.priceChart(true), /class="price-chart-viewport" style="[^"]*padding:12px 12px"/);
   assert.equal(html().split('<svg data-range-start')[1].split('</svg>')[0],
     panel.priceChart(true).split('<svg data-range-start')[1].split('</svg>')[0]);
 
@@ -124,6 +129,7 @@ const turn = () => new Promise(setImmediate);
   card.render();
   const restored = new Card();
   restored.setConfig({});
+  assert.doesNotMatch(restored.shadowRoot.innerHTML, /<h1/);
   assert.match(restored.shadowRoot.innerHTML, /data-history-plan-toggle checked/);
 
   let finishOld;

@@ -24,6 +24,12 @@ const sample={language:'fi',entries:[{entry_id:'one',title:'Home'}],rooms:[room(
  card.shadowRoot.handlers.find(button=>button.dataset.sort==='cooling_speed').click();assert.deepEqual(Array.from(card.sortedRooms(),r=>r.id),['Fast','Slow','Learning','Garage']);
  card.setConfig({columns:[]});await new Promise(setImmediate);assert.equal((card.shadowRoot.innerHTML.match(/<th scope=/g)||[]).length,1);assert.match(card.shadowRoot.innerHTML,/Huone/);
  card.setConfig({columns:['cooling_speed','room','cooling_speed']});await new Promise(setImmediate);assert.equal((card.shadowRoot.innerHTML.match(/<th scope=/g)||[]).length,2);
+ const twoColumnStyles=card.shadowRoot.innerHTML.match(/<style>([\s\S]*?)<\/style>/)[1];
+ assert.match(twoColumnStyles,/\.rating\{[^}]*clip-path:polygon/);
+ const compactStyles=twoColumnStyles.split('@container(max-width:650px)')[1];
+ assert.match(compactStyles,/th\[data-column="cooling_speed"\]:nth-child\(2\):last-child\{width:58%\}/);
+ assert.match(compactStyles,/\.rating\{[^}]*--rating-tip-width:7px;[^}]*max-width:100%;[^}]*padding:5px calc\(var\(--rating-tip-width\) \+ 6px\)/);
+ assert.doesNotMatch(compactStyles,/clip-path:none/);
  assert.throws(()=>card.setConfig({columns:['wrong']}),/Invalid columns/);
  sample.language='de';await card.refresh();assert.match(card.shadowRoot.innerHTML,/Raum/); // Integration language overrides HA English.
  card.setConfig({entry_id:'two'});await new Promise(setImmediate);assert.equal(calls.at(-1).entry_id,'two');
@@ -86,34 +92,36 @@ const sample={language:'fi',entries:[{entry_id:'one',title:'Home'}],rooms:[room(
  const panelContext={HTMLElement:class{},customElements:{get:()=>true},location:{pathname:''}};vm.createContext(panelContext);vm.runInContext(readFrontendSource(path.join(__dirname,'../custom_components/thermal_pilot/frontend/panel.js')),panelContext);
  for(const reference of [null,2.12])for(const hours of [.5,1,2,4,8,12])for(const updated of [true,false]){
   const value={hours_per_degree:hours,reference_hours:reference,updated};const expected=vm.runInContext('retentionRating('+JSON.stringify(value)+').level',panelContext);
-  const html=card.cell('cooling_speed',{heat_retention:value},1);assert.match(html,/<svg class="status-info"/);assert.match(html,/tabindex="0"/);assert.match(html,new RegExp('rating '+expected+'"'));
+  const html=card.cell('cooling_speed',{heat_retention:value},1);
+  assert.match(html,new RegExp('^<span class="rating '+expected+'">[^<]+</span>$'));
  }
- // The compact card must retain the panel's explanation, even when numeric columns are hidden.
- const tooltipCard=new Card();tooltipCard.setConfig({columns:['cooling_speed']});
+ // Tooltips stay in the integration while the dashboard card keeps only the label.
+ const compactCard=new Card();compactCard.setConfig({columns:['cooling_speed']});
  const panelView=vm.runInContext('ThermalPilotPanel.prototype.heatRetentionView',panelContext);
- const title=html=>html.match(/class="(?:rating |retention-rating retention-rating-)[^" ]*"[^>]*title="([^"]*)"/)[1];
+ const title=html=>html.match(/class="retention-rating retention-rating-[^" ]*"[^>]*title="([^"]*)"/)[1];
  for(const language of ['en','fi','de'])for(const type of ['wooden_detached','masonry_detached','concrete_apartment','heavy_masonry_apartment',null,'<unknown>'])for(const updated of [true,false]){
-  tooltipCard._config.language=language;
+  compactCard._config.language=language;
   const value={drop_6h:1.3,hours_per_degree:4.6,updated,reference_type:type,reference_hours:type?2.12:null};
   const data={name:'Room',heat_retention:value};
-  const panelHtml=panelView.call({settings:{language,rooms:[]},info:{data:{rooms:{example:data}}},t:text=>tooltipCard.t(text)});
-  const cardHtml=tooltipCard.cell('cooling_speed',data,2);
-  assert.equal(title(cardHtml),title(panelHtml),`${language}: ${type}, learned=${updated}`);
-  if(updated&&type){assert.match(title(cardHtml),/2.1 h · 2.17×/);}
+  const panelHtml=panelView.call({settings:{language,rooms:[]},info:{data:{rooms:{example:data}}},t:text=>compactCard.t(text)});
+  const cardHtml=compactCard.cell('cooling_speed',data,2);
+  assert.doesNotMatch(cardHtml,/title=|tabindex=|status-info/);
+  assert.ok(title(panelHtml));
+  if(updated&&type){assert.match(title(panelHtml),/2.1 h · 2.17×/);}
   if(type==='<unknown>')assert.doesNotMatch(cardHtml,/<unknown>/);
  }
  // Renaming the middle relative band must not change any cut-offs or garage labels.
- tooltipCard._config.language='fi';
+ compactCard._config.language='fi';
  for(const [ratio,expected] of [[.799,'Nopea jäähtyminen'],[.8,'Lähellä vertailuarvoa'],[1,'Lähellä vertailuarvoa'],[1.249,'Lähellä vertailuarvoa'],[1.25,'Hidas jäähtyminen']]){
   const value={updated:true,hours_per_degree:ratio*2,reference_hours:2,reference_type:'wooden_detached'};
-  const html=tooltipCard.cell('cooling_speed',{heat_retention:value},2);
+  const html=compactCard.cell('cooling_speed',{heat_retention:value},2);
   assert.match(html,new RegExp('>'+expected+'<'));
   const panelRating=vm.runInContext('retentionRating('+JSON.stringify(value)+')',panelContext);
-  assert.match(html,new RegExp('>'+tooltipCard.t(panelRating.label)+'<'));
+  assert.match(html,new RegExp('>'+compactCard.t(panelRating.label)+'<'));
  }
  const garageValue={updated:true,hours_per_degree:3,reference_hours:null};
- assert.match(tooltipCard.cell('cooling_speed',{is_garage:true,heat_retention:garageValue},2),/>Kohtalainen jäähtyminen</);
- assert.doesNotMatch(tooltipCard.cell('cooling_speed',{heat_retention:{...garageValue,updated:false,reference_hours:2}},2),/>Lähellä vertailuarvoa</);
+ assert.match(compactCard.cell('cooling_speed',{is_garage:true,heat_retention:garageValue},2),/>Kohtalainen jäähtyminen</);
+ assert.doesNotMatch(compactCard.cell('cooling_speed',{heat_retention:{...garageValue,updated:false,reference_hours:2}},2),/>Lähellä vertailuarvoa</);
  const linked=room('Kitchen',4);linked.history_entities={drop_6h:'sensor.loss',hours_per_degree:'sensor.hours'};
  assert.match(card.cell('loss_6h',linked,2),/data-retention-history="sensor.loss"[^>]*style="cursor:pointer;color:inherit"/);
  assert.match(card.cell('drop_1c',linked,2),/data-retention-history="sensor.hours"/);

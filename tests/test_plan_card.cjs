@@ -12,6 +12,8 @@ response.data.zones={zone:{plan:structuredClone(response.data.rooms.room.plan)}}
  card.connectedCallback();await new Promise(setImmediate);
  assert.equal(calls[0].type,'thermal_pilot/plan_chart');assert.equal(calls.length,1);
  let html=card.shadowRoot.innerHTML;
+ assert.match(html,/\.price-card\{--tp-chart-card:transparent;--tp-chart-surface:transparent;/);
+ assert.match(html,/class="price-chart-viewport" style="[^"]*padding:12px 0px"/);
  assert.match(html,/Total price now/);assert.match(html,/data-pump-timeline="garage"/);assert.match(html,/data-zone-period="cool"/);assert.match(html,/data-zone-period="plan"/);
  assert.doesNotMatch(html,/<summary|<details|data-chart-notes|Today and tomorrow|All room timelines|<h2/);
  card.setConfig({title:'My <heating> & cooling',entry_id:'home'});await new Promise(setImmediate);html=card.shadowRoot.innerHTML;assert.match(html,/<h1 class="card-header" data-user-text>My &lt;heating&gt; &amp; cooling<\/h1>/);assert.equal(calls.at(-1).entry_id,'home');
