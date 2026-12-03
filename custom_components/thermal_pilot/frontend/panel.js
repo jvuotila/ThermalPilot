@@ -2483,7 +2483,7 @@ class ThermalPilotPanel extends HTMLElement {
     return {height:top+plotHeight+16,svg:`<g data-cop-timeline>${caption}${legend}${ticks}${nowLine}${observedDots}${forecastLine}</g>`};
   }
   chartVisibility(){return {weather:true,prices:true};}
-  priceChart(history=false,dashboard=false){
+  priceChart(history=false,dashboard=false,historyHours=this.historyHours){
   const visibility=this.chartVisibility();
   const copData=!history&&visibility.cop!==false?this.info.data?.heat_pump_cop:null;
   const isGarage=room=>room.is_garage||this.info.data?.rooms?.[room.id]?.is_garage;
@@ -2511,9 +2511,9 @@ class ThermalPilotPanel extends HTMLElement {
   const published=(this.info.data?.price_chart||[]).filter(s=>s.price!==null&&s.price!==undefined&&s.price!=='').map(s=>({time:new Date(s.start).getTime(),end:new Date(s.end).getTime(),price:Number(s.price)})).filter(s=>s.price!=null&&Number.isFinite(s.time)&&Number.isFinite(s.end)&&Number.isFinite(s.price)&&s.end>s.time).sort((a,b)=>a.time-b.time);
   const now=Date.now();
   const midnight=new Date(now);midnight.setHours(0,0,0,0);
-  const hourly=history&&this.historyHours>=longHistoryHours;
+  const hourly=history&&historyHours>=longHistoryHours;
   const historyInterval=hourly?hourMilliseconds:900000;
-  const historyStart=Math.floor(Math.min(now-this.historyHours*hourMilliseconds,published.length?midnight.getTime():now)/historyInterval)*historyInterval;
+  const historyStart=Math.floor(Math.min(now-historyHours*hourMilliseconds,published.length?midnight.getTime():now)/historyInterval)*historyInterval;
   const historyEnd=Math.ceil(Math.max(now,...published.map(slot=>slot.end))/historyInterval)*historyInterval;
   let values=published;
   if(hourly&&visibility.prices){

@@ -109,6 +109,7 @@ class HistoryChartCard extends Panel {
     this.info = null;
     this.history = null;
     this.hourlyHistory = null;
+    this.historyLoadedHours = null;
     this.historyError = false;
   }
 
@@ -124,7 +125,9 @@ class HistoryChartCard extends Panel {
     return {outdoor: this.config.show_outdoor !== false, prices: this.config.show_prices !== false};
   }
 
-  priceChart() { return super.priceChart(true, true); }
+  priceChart() {
+    return super.priceChart(true, true, this.historyLoadedHours ?? this.historyHours);
+  }
 
   async loadHistory() {
     if (!this.connected || !this._hass?.user?.is_admin || !this._hass.callWS) return;
@@ -132,9 +135,10 @@ class HistoryChartCard extends Panel {
     if (this.request?.hours === hours) return;
     const request = {hours};
     this.request = request;
-    const showLoading = !this.hasHistoryForPeriod() || this.historyError;
+    const showLoading = !Array.isArray(this.history) || this.historyError;
     this.historyError = false;
     if (showLoading) this.render();
+    else this.shadowRoot.querySelector('.price-chart-viewport')?.setAttribute('aria-busy', 'true');
     try {
       const result = await this._hass.callWS({
         type: 'thermal_pilot/plan_chart', history_hours: hours,
@@ -163,7 +167,7 @@ class HistoryChartCard extends Panel {
     localization.watch(this, language);
     const t = key => escapeText(localization.cardText(key, language));
     const title = this.config.title?.trim();
-    const ready = this.hasHistoryForPeriod();
+    const ready = Array.isArray(this.history);
     let message = '';
     if (this._hass && !this._hass.user?.is_admin) message = t('The history card requires a Home Assistant administrator.');
     else if (this.historyError) message = t(ready ? 'Could not refresh history. Showing previously loaded data.' : 'Unable to load history.');
@@ -188,6 +192,7 @@ class HistoryChartCard extends Panel {
     if (ready) {
       this.translateRoot(this.shadowRoot);
       this.mountPriceChartSizing();
+      if (this.request) this.shadowRoot.querySelector('.price-chart-viewport')?.setAttribute('aria-busy', 'true');
       const svg = this.shadowRoot.querySelector('svg[data-range-start]');
       this._chartHeight = svg?.getBoundingClientRect?.().height || 400;
     }
