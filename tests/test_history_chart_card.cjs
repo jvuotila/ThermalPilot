@@ -7,11 +7,31 @@ const elements = new Map(), preferences = new Map();
 const now = Date.now();
 class ChartDate extends Date { static now() { return now; } }
 class Element {
-  style = {setProperty() {}};
+  style = new Map();
+  constructor() {
+    this.style.setProperty = this.style.set.bind(this.style);
+    this.style.getPropertyValue = this.style.get.bind(this.style);
+    this.style.removeProperty = this.style.delete.bind(this.style);
+  }
+  getBoundingClientRect() { return {height: 1167.5}; }
+  getRootNode() { return {}; }
   attachShadow() {
     const form = {addEventListener(type, handler) { this[type] = handler; }};
+    const header = {
+      innerHTML: '',
+      get firstElementChild() { return this.innerHTML ? {} : null; },
+      addEventListener() {},
+    };
+    const content = {innerHTML: ''};
+    const nodes = {'ha-form': form, '.history-card-header': header, '.history-card-content': content};
+    let markup = '';
     this.shadowRoot = {
-      querySelector: selector => selector === 'ha-form' ? form : null,
+      get innerHTML() {
+        return markup.replace('></header>', '>' + header.innerHTML + '</header>')
+          .replace('class="history-card-content"></div>', 'class="history-card-content">' + content.innerHTML + '</div>');
+      },
+      set innerHTML(value) { markup = value; },
+      querySelector: selector => nodes[selector] || null,
       querySelectorAll: () => [],
     };
   }
@@ -69,6 +89,7 @@ const turn = () => new Promise(setImmediate);
   const requests = [];
   const card = new Card();
   card.setConfig({title: 'Heating <history>'});
+  const reservedHeight = () => card.style.getPropertyValue('--history-loading-height');
   let pending;
   const hass = {user: {is_admin: true}, connection: {}, callWS: async request => {
     requests.push(request);
@@ -81,6 +102,7 @@ const turn = () => new Promise(setImmediate);
   const html = () => card.shadowRoot.innerHTML;
   const header = () => html().match(/<header class="history-card-header">([\s\S]*?)<\/header>/)[1];
   assert.match(header(), /<h1[^>]*>Heating &lt;history&gt;<\/h1>[\s\S]*data-history-plan-toggle[\s\S]*data-history-period/);
+  assert.equal(reservedHeight(), undefined);
   await turn();
   assert.equal(requests[0].history_hours, 48);
   assert.match(header(), /<h1 class="card-header" data-user-text>Heating &lt;history&gt;<\/h1>[\s\S]*data-history-plan-toggle[\s\S]*data-history-period/);
@@ -139,12 +161,22 @@ const turn = () => new Promise(setImmediate);
   const previousRange = chartRange();
   assert.ok(previousRange);
   const staleLoad = card.setHistoryPeriod(336);
+  assert.equal(reservedHeight(), '1167.5px');
   assert.equal(chartRange(), previousRange);
   card.render();
+  assert.equal(reservedHeight(), '1167.5px');
   assert.equal(chartRange(), previousRange);
   assert.match(html(), /data-zone-period="heat"/);
   assert.doesNotMatch(html(), /Loading history/);
+  const toolbarMarkup = header();
+  pending = request => {
+    assert.equal(request.history_hours, 720);
+    assert.equal(reservedHeight(), '1167.5px');
+    return hourly;
+  };
   await card.setHistoryPeriod(720);
+  assert.equal(reservedHeight(), undefined);
+  assert.equal(header(), toolbarMarkup);
   finishOld(response);
   await staleLoad;
   assert.equal(card.historyLoadedHours, 720);
@@ -154,12 +186,39 @@ const turn = () => new Promise(setImmediate);
   restoredPeriod.setConfig({});
   assert.equal(restoredPeriod.historyHours, 720);
 
+  // Simulate the browser anchoring a redraw to the top of a timeline row.
+  const dashboard = {
+    scrollTop: 1400,
+    scrollTo({top, behavior}) {
+      assert.equal(behavior, 'instant');
+      this.scrollTop = top;
+    },
+  };
+  const slot = {getRootNode: () => ({host: dashboard})};
+  card.assignedSlot = slot;
+  dashboard.getRootNode = () => ({});
+  let finishRefresh;
+  pending = () => new Promise(resolve => { finishRefresh = resolve; });
+  const refresh = card.setHistoryPeriod(336);
+  dashboard.scrollTop = 1575;
+  const render = card.render;
+  card.render = function (...args) {
+    render.apply(this, args);
+    dashboard.scrollTop = 930;
+  };
+  finishRefresh(hourly);
+  await refresh;
+  card.render = render;
+  assert.equal(dashboard.scrollTop, 1575);
+  assert.equal(reservedHeight(), undefined);
+
   const hourlyRange = chartRange();
   assert.ok(hourlyRange);
   assert.notEqual(hourlyRange, previousRange);
   card.setConfig({language: 'en'});
   pending = async () => { throw Error('Temporary request failure'); };
   await card.setHistoryPeriod(48);
+  assert.equal(reservedHeight(), undefined);
   assert.equal(chartRange(), hourlyRange);
   assert.match(html(), /data-hourly-activity/);
   assert.match(html(), /Showing previously loaded data/);
@@ -197,5 +256,5 @@ const turn = () => new Promise(setImmediate);
   assert.equal(editor.form.data.show_outdoor, false);
   assert.equal(editor.form.data.show_prices, false);
   assert.equal(editor.form.computeLabel({name: 'show_outdoor'}), 'Ulkolämpötila');
-  console.log('History card passed: identical timeline, switches, toolbar, hourly periods, stale requests, permissions and editor.');
+  console.log('History card passed: identical timeline, switches, toolbar, hourly periods, scroll preservation, stale requests, permissions and editor.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

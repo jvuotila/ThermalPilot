@@ -20,9 +20,9 @@ function validateConfig(config) {
 }
 
 const style = `
-  :host{display:block;align-self:start;min-width:0;color:var(--primary-text-color,#213547);font-size:14px}
+  :host{display:block;align-self:start;min-width:0;overflow-anchor:none;color:var(--primary-text-color,#213547);font-size:14px}
   *{box-sizing:border-box}
-  ha-card{display:block}
+  ha-card{display:block;min-height:var(--history-loading-height,0px)}
   ${cardHeaderStyle}
   .price-card,.message{font-family:system-ui}
   .price-card{padding:4px 8px 12px;margin:0!important;border-radius:inherit}
@@ -60,6 +60,19 @@ class HistoryChartCard extends Panel {
     this.tab = 'history';
     this.config = {};
     this.settings = {language: 'en'};
+    this.shadowRoot.innerHTML = `<style>${style}</style><ha-card>
+      <header class="history-card-header"></header>
+      <div class="history-card-content"></div>
+    </ha-card>`;
+    this.header = this.shadowRoot.querySelector('.history-card-header');
+    this.content = this.shadowRoot.querySelector('.history-card-content');
+    this.header.addEventListener('change', event => {
+      if (event.target.matches('[data-history-plan-toggle]')) {
+        this.setPastHeatingSuggestions(!event.target.checked);
+      } else if (event.target.matches('[data-history-period]')) {
+        this.setHistoryPeriod(event.target.value);
+      }
+    });
   }
 
   static getStubConfig() { return {}; }
@@ -100,12 +113,14 @@ class HistoryChartCard extends Panel {
   disconnectedCallback() {
     this.connected = false;
     this.request = null;
+    this.style.removeProperty('--history-loading-height');
     clearInterval(this.timer);
     this.priceResizeObserver?.disconnect();
   }
 
   clearHistory() {
     this.request = null;
+    this.style.removeProperty('--history-loading-height');
     this.info = null;
     this.history = null;
     this.hourlyHistory = null;
@@ -129,15 +144,33 @@ class HistoryChartCard extends Panel {
     return super.priceChart(true, true, this.historyLoadedHours ?? this.historyHours);
   }
 
+  dashboardScrollPositions() {
+    const positions = [];
+    let element = this;
+    // Lovelace can scroll inside a shadow root or a slot, as well as on the document itself.
+    while (true) {
+      element = element.assignedSlot || element.parentElement || element.getRootNode().host;
+      if (!element) return positions;
+      if (element.scrollTop || element.scrollHeight > element.clientHeight) {
+        positions.push({element, top: element.scrollTop});
+      }
+    }
+  }
+
   async loadHistory() {
     if (!this.connected || !this._hass?.user?.is_admin || !this._hass.callWS) return;
     const hours = this.historyHours;
     if (this.request?.hours === hours) return;
     const request = {hours};
     this.request = request;
-    const showLoading = !Array.isArray(this.history) || this.historyError;
+    const hadHistory = Array.isArray(this.history);
+    if (hadHistory && hours !== this.historyLoadedHours &&
+        !this.style.getPropertyValue('--history-loading-height')) {
+      // Keep the dashboard's scrollable height stable until the new chart is laid out.
+      this.style.setProperty('--history-loading-height', `${this.getBoundingClientRect().height}px`);
+    }
     this.historyError = false;
-    if (showLoading) this.render();
+    if (!hadHistory) this.render(true);
     else this.shadowRoot.querySelector('.price-chart-viewport')?.setAttribute('aria-busy', 'true');
     try {
       const result = await this._hass.callWS({
@@ -153,16 +186,26 @@ class HistoryChartCard extends Panel {
       if (this.request === request) this.historyError = true;
     } finally {
       if (this.request === request) {
+        // Measure immediately before the redraw so scrolling during the request is preserved.
+        const scrollPositions = hadHistory ? this.dashboardScrollPositions() : [];
         this.request = null;
-        this.render();
+        try {
+          this.render(true);
+        } finally {
+          this.style.removeProperty('--history-loading-height');
+          for (const {element, top} of scrollPositions) {
+            if (element.scrollTop !== top) element.scrollTo({top, behavior: 'instant'});
+          }
+        }
       }
     }
   }
 
-  render() {
+  render(keepToolbar = false) {
     this.priceResizeObserver?.disconnect();
     this.restoreHistoryPeriod();
     const language = localization.resolveCardLanguage(this.config.language, this.info?.settings?.language, this._hass?.language);
+    const languageChanged = language !== this.settings.language;
     this.settings = {...this.info?.settings, language};
     localization.watch(this, language);
     const t = key => escapeText(localization.cardText(key, language));
@@ -174,29 +217,25 @@ class HistoryChartCard extends Panel {
     else if (this.info?.requires_selection) message = t('Choose a ThermalPilot integration in the card settings.');
     else if (this.info && !this.info.entries?.length) message = t('ThermalPilot is not loaded.');
     else if (!ready) message = t('Loading history…');
-    const focused = this.shadowRoot.activeElement;
-    const focusSelector = focused?.matches('[data-history-plan-toggle]') ? '[data-history-plan-toggle]'
-      : focused?.matches('[data-history-period]') ? '[data-history-period]' : null;
-    this.shadowRoot.innerHTML = `<style>${style}</style><ha-card>
-      <header class="history-card-header">
+    if (!keepToolbar || languageChanged || !this.header.firstElementChild) {
+      const focused = this.shadowRoot.activeElement;
+      const focusSelector = focused?.matches('[data-history-plan-toggle]') ? '[data-history-plan-toggle]'
+        : focused?.matches('[data-history-period]') ? '[data-history-period]' : null;
+      this.header.innerHTML = `
         ${title ? `<h1 class="card-header" data-user-text>${escapeText(title)}</h1>` : ''}
-        ${this.historyChartToolbar()}
-      </header>
+        ${this.historyChartToolbar()}`;
+      if (focusSelector) this.header.querySelector(focusSelector)?.focus({preventScroll: true});
+    }
+    this.content.innerHTML = `
       ${ready ? this.priceChart() : ''}
-      ${message ? `<div class="message" role="status" data-user-text>${message}</div>` : ''}
-    </ha-card>`;
-    this.shadowRoot.querySelector('[data-history-plan-toggle]')?.addEventListener('change', event =>
-      this.setPastHeatingSuggestions(!event.target.checked));
-    this.shadowRoot.querySelector('[data-history-period]')?.addEventListener('change', event =>
-      this.setHistoryPeriod(event.target.value));
+      ${message ? `<div class="message" role="status" data-user-text>${message}</div>` : ''}`;
     if (ready) {
-      this.translateRoot(this.shadowRoot);
+      this.translateRoot(this.content);
       this.mountPriceChartSizing();
       if (this.request) this.shadowRoot.querySelector('.price-chart-viewport')?.setAttribute('aria-busy', 'true');
       const svg = this.shadowRoot.querySelector('svg[data-range-start]');
       this._chartHeight = svg?.getBoundingClientRect?.().height || 400;
     }
-    if (focusSelector) this.shadowRoot.querySelector(focusSelector)?.focus({preventScroll: true});
   }
 }
 
