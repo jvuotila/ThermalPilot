@@ -2,6 +2,9 @@
   "language": "de",
   "name": "Deutsch",
   "messages": {
+    "Next level: {level}.": "Nächste Stufe: {level}.",
+    "{target} per room.": "{target} je Raum.",
+    "Lowest: {room} ({current} h).": "Niedrigster Wert: {room} ({current} Std.).",
     "Data coverage": "Datenabdeckung",
     "High coverage": "Hoch",
     "Next level: {level}. Still needed: {requirements}.": "Nächste Stufe: {level}. Es fehlen noch {requirements}.",

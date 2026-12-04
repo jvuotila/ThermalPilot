@@ -3043,7 +3043,8 @@ class ThermalPilotPanel extends HTMLElement {
     const models=(this.settings?.rooms||[]).map(room=>data.rooms?.[room.id]?.model||{});
     const evidence=data.collection_evidence||{rooms:models.length,
       heating_hours:models.length?Math.min(...models.map(m=>m.heated_hours||0)):0,
-      idle_hours:models.length?Math.min(...models.map(m=>m.idle_hours||0)):0};
+      idle_hours:models.length?Math.min(...models.map(m=>m.idle_hours||0)):0,
+      room_hours:models.map(model=>({heating_hours:model.heated_hours,idle_hours:model.idle_hours}))};
     const heating=Math.max(0,Number(evidence.heating_hours)||0),idle=Math.max(0,Number(evidence.idle_hours)||0);
     const start=data.history_info?.started_at;
     const now=data.updated?new Date(data.updated).getTime()/1000:Date.now()/1000;
@@ -3058,16 +3059,25 @@ class ThermalPilotPanel extends HTMLElement {
     if (next) {
       const [, nextHours, nextAge] = next;
       const criteria = [
-        {value: heating, start: hours, target: nextHours, text: '{amount} h of heating observations'},
-        {value: idle, start: hours, target: nextHours, text: '{amount} h of idle observations'},
+        {value: heating, start: hours, target: nextHours, text: '{amount} h of heating observations', room: evidence.heating_room, roomField: 'heating_hours'},
+        {value: idle, start: hours, target: nextHours, text: '{amount} h of idle observations', room: evidence.idle_room, roomField: 'idle_hours'},
         {value: days, start: age, target: nextAge, text: '{amount} days of data collection'},
       ];
       if (evidence.rooms) {
-        const fraction = Math.min(...criteria.map(({value, start, target}) => (value - start) / (target - start)));
-        progress = Math.floor(100 * (level + fraction) / (levels.length - 1));
+        const roomHours = evidence.room_hours || [];
+        const fractions = criteria.map(({value, start, target, roomField}) => {
+          const values = roomField && roomHours.length ? roomHours.map(room => room[roomField]) : [value];
+          const interval = target - start;
+          // Each room can contribute at most one full interval toward the next level.
+          const credited = values.reduce((total, hours) =>
+            total + Math.max(0, Math.min(interval, (Number(hours) || 0) - start)), 0);
+          return credited / (values.length * interval);
+        });
+        const stageSize = 100 / (levels.length - 1);
+        // Crossing a tier boundary still requires every room to meet the thresholds.
+        progress = stageSize * level + Math.min(stageSize - 1, Math.floor(stageSize * Math.min(...fractions)));
+        remaining = criteria.filter(({value, target}) => value < target);
       }
-      remaining = criteria.filter(({value, target}) => value < target)
-        .map(({value, target, text}) => this.helpText(text, {amount: Math.ceil((target - value) * 10) / 10}));
     }
     return {label,level,progress,nextLabel:next?.[0],remaining,
       detail:this.helpText('Collected-data coverage, not model reliability. Least-observed room: {heating} heating hours and {idle} idle hours. Collection began {days} days ago. Limited: 3 hours each / 1 day; Developing: 12 hours each / 3 days; Good: 48 hours each / 14 days; High: 120 hours each / 42 days. All criteria must be met. Learning continues at every level.',{heating:heating.toFixed(1).replace('.',this.settings?.language==='fi'?',':'.'),idle:idle.toFixed(1).replace('.',this.settings?.language==='fi'?',':'.'),days:Math.floor(days)})};
@@ -3104,17 +3114,27 @@ class ThermalPilotPanel extends HTMLElement {
   }
   collectionProgressView(quality, language){
     const percent = new Intl.NumberFormat(language, {style: 'percent'});
-    const highCoverage = this.t('High coverage');
-    const label = quality.label === 'High' && highCoverage !== 'High coverage'
-      ? highCoverage
-      : this.t(quality.label);
+    const hours = new Intl.NumberFormat(language, {maximumFractionDigits: 2});
+    const label = this.t(quality.label === 'High' ? 'High coverage' : quality.label);
     const value = `${label} · ${percent.format(quality.progress / 100)}`;
-    const detail = quality.remaining.length
-      ? this.helpText('Next level: {level}. Still needed: {requirements}.', {
-        level: this.t(quality.nextLabel),
-        requirements: new Intl.ListFormat(language).format(quality.remaining),
-      })
-      : this.t(quality.nextLabel ? 'Waiting for observations.' : 'High coverage thresholds reached.');
+    const nextLevel = this.t(quality.nextLabel === 'High' ? 'High coverage' : quality.nextLabel);
+    const collectionTime = quality.remaining.find(criterion => !criterion.roomField);
+    let detail = this.t(quality.nextLabel ? 'Waiting for observations.' : 'High coverage thresholds reached.');
+    if (collectionTime) {
+      const days = Math.ceil((collectionTime.target - collectionTime.value) * 10) / 10;
+      detail = this.helpText('Next level: {level}. Still needed: {requirements}.', {
+        level: nextLevel,
+        requirements: this.helpText(collectionTime.text, {amount: days}),
+      });
+    } else if (quality.remaining.length) {
+      detail = this.helpText('Next level: {level}.', {level: nextLevel});
+    }
+    const criteria = quality.remaining.filter(criterion => criterion.roomField).map(({value, target, text, room}) => {
+      const goal = this.helpText('{target} per room.', {target: this.helpText(text, {amount: target})});
+      return room ? goal + ' ' + this.helpText('Lowest: {room} ({current} h).', {
+        room, current: hours.format(value),
+      }) : goal;
+    });
     return `<div class="collection-progress" data-user-text>
       <div class="collection-progress-heading">
         <h4 id="collection-progress-title">${escapeHTML(this.t('Data coverage'))}</h4>
@@ -3124,7 +3144,10 @@ class ThermalPilotPanel extends HTMLElement {
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="${quality.progress}" aria-valuetext="${escapeHTML(value)}"
         aria-describedby="collection-progress-detail" style="--collection-progress:${quality.progress}%"></div>
       <div class="collection-progress-scale" aria-hidden="true"><span>${percent.format(0)}</span><span>${percent.format(1)}</span></div>
-      <p id="collection-progress-detail">${escapeHTML(detail)}</p>
+      <div id="collection-progress-detail">
+        <p>${escapeHTML(detail)}</p>
+        ${criteria.map(criterion => `<p>${escapeHTML(criterion)}</p>`).join('')}
+      </div>
     </div>`;
   }
   compactStatusView(){
@@ -3960,7 +3983,8 @@ details{scroll-margin-block:16px}
  :host(:dir(rtl)) .collection-progress-track::before{transform:scaleX(-1)}
  .collection-progress-scale,.collection-progress #collection-progress-detail{color:var(--secondary-text-color,#526671)}
  .collection-progress-scale{margin-top:4px;font-size:11px}
- .collection-progress #collection-progress-detail{margin-top:6px;font-size:12px}
+ .collection-progress #collection-progress-detail{margin-top:6px}
+ .collection-progress #collection-progress-detail p{font-size:12px}
  @media(forced-colors:active){.collection-progress-track{outline:1px solid CanvasText}.collection-progress-track::before{background:Highlight;forced-color-adjust:none}}
  .compact-extra-body dl{margin:0;display:grid;gap:4px}
  .compact-extra-body dt{color:var(--secondary-text-color,#526671);font-size:12px}

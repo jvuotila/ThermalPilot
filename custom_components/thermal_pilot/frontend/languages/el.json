@@ -2,6 +2,9 @@
   "language": "el",
   "name": "Ελληνικά",
   "messages": {
+    "Next level: {level}.": "Επόμενο επίπεδο: {level}.",
+    "{target} per room.": "{target} ανά δωμάτιο.",
+    "Lowest: {room} ({current} h).": "Ελάχιστο: {room} ({current} ώρες).",
     "Data coverage": "Κάλυψη δεδομένων",
     "High coverage": "Υψηλή",
     "Next level: {level}. Still needed: {requirements}.": "Επόμενο επίπεδο: {level}. Απομένουν {requirements}.",

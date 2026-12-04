@@ -2,6 +2,9 @@
   "language": "bg",
   "name": "Български",
   "messages": {
+    "Next level: {level}.": "Следващо ниво: {level}.",
+    "{target} per room.": "{target} за всяка стая.",
+    "Lowest: {room} ({current} h).": "Най-малко: {room} ({current} ч).",
     "Data coverage": "Покритие на данните",
     "High coverage": "Високо",
     "Next level: {level}. Still needed: {requirements}.": "Следващо ниво: {level}. Необходими са още {requirements}.",

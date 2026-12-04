@@ -17,7 +17,7 @@ from .backup_http import BackupView
 from .sources import price_provider_options, check_sources
 
 # Invalidate browser assets when translations change between integration releases.
-FRONTEND_VERSION = f"{VERSION}-1"
+FRONTEND_VERSION = f"{VERSION}-2"
 
 
 async def async_setup_entry(hass, entry):

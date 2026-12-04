@@ -2,6 +2,9 @@
   "language": "da",
   "name": "Dansk",
   "messages": {
+    "Next level: {level}.": "Næste niveau: {level}.",
+    "{target} per room.": "{target} i hvert rum.",
+    "Lowest: {room} ({current} h).": "Lavest: {room} ({current} t).",
     "Data coverage": "Datadækning",
     "High coverage": "Høj",
     "Next level: {level}. Still needed: {requirements}.": "Næste niveau: {level}. Der mangler stadig {requirements}.",

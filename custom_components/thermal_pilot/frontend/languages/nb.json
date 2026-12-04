@@ -2,6 +2,9 @@
   "language": "nb",
   "name": "Norsk (bokmål)",
   "messages": {
+    "Next level: {level}.": "Neste nivå: {level}.",
+    "{target} per room.": "{target} per rom.",
+    "Lowest: {room} ({current} h).": "Lavest: {room} ({current} t).",
     "Data coverage": "Datadekning",
     "High coverage": "Høy",
     "Next level: {level}. Still needed: {requirements}.": "Neste nivå: {level}. Det mangler fortsatt {requirements}.",

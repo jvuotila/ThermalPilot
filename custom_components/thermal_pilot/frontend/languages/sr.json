@@ -2,6 +2,9 @@
   "language": "sr",
   "name": "Српски",
   "messages": {
+    "Next level: {level}.": "Sledeći nivo: {level}.",
+    "{target} per room.": "{target} po prostoriji.",
+    "Lowest: {room} ({current} h).": "Najmanje: {room} ({current} h).",
     "Data coverage": "Pokrivenost podacima",
     "High coverage": "Visoka",
     "Next level: {level}. Still needed: {requirements}.": "Sledeći nivo: {level}. Još je potrebno {requirements}.",

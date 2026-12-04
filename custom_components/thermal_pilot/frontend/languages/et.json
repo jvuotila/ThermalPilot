@@ -2,6 +2,9 @@
   "language": "et",
   "name": "Eesti",
   "messages": {
+    "Next level: {level}.": "Järgmine tase: {level}.",
+    "{target} per room.": "{target} iga ruumi kohta.",
+    "Lowest: {room} ({current} h).": "Väikseim kogus: {room} ({current} h).",
     "Data coverage": "Andmete katvus",
     "High coverage": "Kõrge",
     "Next level: {level}. Still needed: {requirements}.": "Järgmine tase: {level}. Veel on vaja {requirements}.",

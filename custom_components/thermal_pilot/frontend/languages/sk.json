@@ -2,6 +2,9 @@
   "language": "sk",
   "name": "Slovenčina",
   "messages": {
+    "Next level: {level}.": "Ďalšia úroveň: {level}.",
+    "{target} per room.": "{target} v každej miestnosti.",
+    "Lowest: {room} ({current} h).": "Najmenej: {room} ({current} h).",
     "Data coverage": "Pokrytie údajov",
     "High coverage": "Vysoké",
     "Next level: {level}. Still needed: {requirements}.": "Ďalšia úroveň: {level}. Ešte je potrebné doplniť {requirements}.",

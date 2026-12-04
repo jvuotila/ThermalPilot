@@ -2,6 +2,9 @@
   "language": "lt",
   "name": "Lietuvių",
   "messages": {
+    "Next level: {level}.": "Kitas lygis: {level}.",
+    "{target} per room.": "{target} kiekvienai patalpai.",
+    "Lowest: {room} ({current} h).": "Mažiausia trukmė: {room} ({current} val.).",
     "Data coverage": "Duomenų aprėptis",
     "High coverage": "Aukšta",
     "Next level: {level}. Still needed: {requirements}.": "Kitas lygis: {level}. Dar reikia {requirements}.",

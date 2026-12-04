@@ -2,6 +2,9 @@
   "language": "sq",
   "name": "Shqip",
   "messages": {
+    "Next level: {level}.": "Niveli tjetër: {level}.",
+    "{target} per room.": "{target} për çdo dhomë.",
+    "Lowest: {room} ({current} h).": "Më pak: {room} ({current} orë).",
     "Data coverage": "Mbulimi me të dhëna",
     "High coverage": "I lartë",
     "Next level: {level}. Still needed: {requirements}.": "Niveli tjetër: {level}. Ende duhen {requirements}.",

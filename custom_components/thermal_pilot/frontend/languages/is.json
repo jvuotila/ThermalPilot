@@ -2,6 +2,9 @@
   "language": "is",
   "name": "Íslenska",
   "messages": {
+    "Next level: {level}.": "Næsta stig: {level}.",
+    "{target} per room.": "{target} í hverju herbergi.",
+    "Lowest: {room} ({current} h).": "Minnst: {room} ({current} klst.).",
     "Data coverage": "Gagnaþekja",
     "High coverage": "Há",
     "Next level: {level}. Still needed: {requirements}.": "Næsta stig: {level}. Enn vantar {requirements}.",

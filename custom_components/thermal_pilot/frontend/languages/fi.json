@@ -2,6 +2,9 @@
   "language": "fi",
   "name": "Finnish",
   "messages": {
+    "Next level: {level}.": "Seuraava taso on {level}.",
+    "{target} per room.": "Tavoite jokaiselle huoneelle on {target}.",
+    "Lowest: {room} ({current} h).": "Pienin kertymä: {room} ({current} h).",
     "Data coverage": "Tietojen kattavuus",
     "High coverage": "Korkea",
     "Next level: {level}. Still needed: {requirements}.": "Seuraava taso on {level}. Siihen tarvitaan vielä {requirements}.",

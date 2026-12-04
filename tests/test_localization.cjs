@@ -46,7 +46,8 @@ function runtime(fetch){
   if (code !== 'en') assert.notEqual(climateSetupLabel, 'Climate setup');
   const coverageStrings = [
    'Data coverage', 'High coverage', 'Next level: {level}. Still needed: {requirements}.',
-   'High coverage thresholds reached.', '{amount} h of heating observations',
+   'High coverage thresholds reached.', 'Next level: {level}.', '{target} per room.',
+   'Lowest: {room} ({current} h).', '{amount} h of heating observations',
    '{amount} h of idle observations', '{amount} days of data collection', 'Waiting for observations.',
   ];
   for (const key of coverageStrings) {

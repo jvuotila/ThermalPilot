@@ -1401,17 +1401,42 @@ for(const [hours,days,label,progress] of [[3,1,'Rajallinen',25],[12,3,'Kehittyv�
  assert.match(markup, new RegExp(`aria-valuetext="${label} · ${progress}\\s%"`));
 }
 const collectionData = finnishHelpPanel.info.data;
-collectionData.collection_evidence = {rooms:1, heating_hours:12.5, idle_hours:426.9};
+collectionData.collection_evidence = {rooms:2, heating_hours:12.5, idle_hours:426.9, heating_room:'<Pesuhuone>'};
 assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="50"/);
-assert.match(finnishHelpPanel.compactStatusView(), /tarvitaan vielä 35,5 h lämmityshavaintoja/);
-collectionData.collection_evidence = {rooms:1, heating_hours:150, idle_hours:60};
+assert.match(finnishHelpPanel.compactStatusView(), /Seuraava taso on Hyvä\./);
+assert.match(finnishHelpPanel.compactStatusView(), /Tavoite jokaiselle huoneelle on 48 h lämmityshavaintoja\. Pienin kertymä: &lt;Pesuhuone&gt; \(12,5 h\)\./);
+collectionData.collection_evidence = {rooms:2, heating_hours:150, idle_hours:60, idle_room:'Keittiö'};
 assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="79"/);
-assert.match(finnishHelpPanel.compactStatusView(), /tarvitaan vielä 60 h lepohavaintoja/);
+assert.match(finnishHelpPanel.compactStatusView(), /Seuraava taso on Korkea\./);
+assert.match(finnishHelpPanel.compactStatusView(), /120 h lepohavaintoja\. Pienin kertymä: Keittiö \(60 h\)\./);
 collectionData.collection_evidence.idle_hours = 150;
 collectionData.history_info.started_at += 14*86400;
 assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="87"/);
 assert.match(finnishHelpPanel.compactStatusView(), /tarvitaan vielä 14 vrk keruuaikaa/);
 console.log('Every data-coverage badge level is translated as a complete Finnish phrase.');
+
+// Between threshold levels, each room contributes up to 36 heating and idle hours.
+const progressPanel = new Component();
+progressPanel.settings = {language:'fi'};
+function coverageProgress(heating, idle, days = 55) {
+ const updated = '2026-12-04T20:42:00Z';
+ progressPanel.info = {data:{updated, history_info:{started_at:Date.parse(updated)/1000-days*86400},
+  collection_evidence:{rooms:heating.length, heating_hours:Math.min(...heating), idle_hours:Math.min(...idle),
+   room_hours:heating.map((hours, index) => ({heating_hours:hours, idle_hours:idle[index]})),
+   heating_room:'Pesuhuone', idle_room:'Keittiö'}}};
+ return progressPanel.collectionQuality().progress;
+}
+const eleven = hours => Array(11).fill(hours);
+assert.equal(coverageProgress([...eleven(12).slice(1), 27.83], eleven(48)), 50);
+assert.equal(coverageProgress([...eleven(12).slice(1), 27.84], eleven(48)), 51);
+assert.equal(coverageProgress([...eleven(500).slice(1), 12.5], eleven(48)), 72);
+assert.equal(coverageProgress([...eleven(500).slice(1), 34], eleven(48)), 74);
+assert.equal(coverageProgress(eleven(48), [...eleven(500).slice(1), 34]), 74);
+assert.equal(coverageProgress(eleven(48), eleven(48), 13), 72);
+assert.equal(coverageProgress(eleven(48), eleven(48), 14), 75);
+assert.equal(coverageProgress([0, ...eleven(150).slice(1)], eleven(48)), 22);
+console.log('Coverage advances with all rooms, caps individual contributions, and preserves each threshold.');
+
 
 finnishHelpPanel.settings.house_distribution='water_floor';finnishHelpPanel.settings.water_entity='sensor.water';
 const finnishTemperatureCards=finnishHelpPanel.overview();

@@ -2,6 +2,9 @@
   "language": "sv",
   "name": "Svenska",
   "messages": {
+    "Next level: {level}.": "Nästa nivå: {level}.",
+    "{target} per room.": "{target} per rum.",
+    "Lowest: {room} ({current} h).": "Lägst: {room} ({current} tim).",
     "Data coverage": "Datatäckning",
     "High coverage": "Hög",
     "Next level: {level}. Still needed: {requirements}.": "Nästa nivå: {level}. Det behövs fortfarande {requirements}.",

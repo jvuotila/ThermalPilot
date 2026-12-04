@@ -2,6 +2,9 @@
   "language": "hu",
   "name": "Magyar",
   "messages": {
+    "Next level: {level}.": "Következő szint: {level}.",
+    "{target} per room.": "{target} helyiségenként.",
+    "Lowest: {room} ({current} h).": "A legkevesebb: {room} ({current} óra).",
     "Data coverage": "Adatlefedettség",
     "High coverage": "Magas",
     "Next level: {level}. Still needed: {requirements}.": "Következő szint: {level}. Még szükséges: {requirements}.",

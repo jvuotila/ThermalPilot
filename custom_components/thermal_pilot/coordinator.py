@@ -661,11 +661,28 @@ class PilotCoordinator(DataUpdateCoordinator):
         return {'rooms': rooms, 'zones': zones, 'targets': targets}
 
     def collection_evidence(self):
-        """Use the least-observed configured room for house-wide coverage."""
-        models = [self.models.get(room['id'], {}) for room in resolved_rooms(self.settings)]
-        return {'rooms':len(models),
-                'heating_hours':min((m.get('heated_hours',0) for m in models),default=0),
-                'idle_hours':min((m.get('idle_hours',0) for m in models),default=0)}
+        """Report observation times and the rooms with the lowest totals."""
+        rooms = []
+        for room in resolved_rooms(self.settings):
+            model = self.models.get(room['id'], {})
+            rooms.append({
+                'name': room.get('name', ''),
+                'heating_hours': model.get('heated_hours', 0),
+                'idle_hours': model.get('idle_hours', 0),
+            })
+        evidence = {
+            'rooms': len(rooms),
+            'room_hours': [
+                {'heating_hours': room['heating_hours'], 'idle_hours': room['idle_hours']}
+                for room in rooms
+            ],
+        }
+        for category in ('heating', 'idle'):
+            field = f'{category}_hours'
+            lowest = min(rooms, key=lambda room: room[field], default={})
+            evidence[field] = lowest.get(field, 0)
+            evidence[f'{category}_room'] = lowest.get('name', '')
+        return evidence
 
     def value(self, entity):
         return temperature_state_celsius(self.hass.states.get(entity) if entity else None)

@@ -2,6 +2,9 @@
   "language": "lv",
   "name": "Latviešu",
   "messages": {
+    "Next level: {level}.": "Nākamais līmenis: {level}.",
+    "{target} per room.": "{target} katrai telpai.",
+    "Lowest: {room} ({current} h).": "Vismazāk: {room} ({current} h).",
     "Data coverage": "Datu pārklājums",
     "High coverage": "Augsts",
     "Next level: {level}. Still needed: {requirements}.": "Nākamais līmenis: {level}. Vēl nepieciešams: {requirements}.",

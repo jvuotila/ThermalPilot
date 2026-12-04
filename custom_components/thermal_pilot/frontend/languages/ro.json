@@ -2,6 +2,9 @@
   "language": "ro",
   "name": "Română",
   "messages": {
+    "Next level: {level}.": "Nivelul următor: {level}.",
+    "{target} per room.": "{target} pentru fiecare cameră.",
+    "Lowest: {room} ({current} h).": "Valoarea minimă: {room} ({current} h).",
     "Data coverage": "Acoperirea datelor",
     "High coverage": "Ridicată",
     "Next level: {level}. Still needed: {requirements}.": "Nivelul următor: {level}. Mai sunt necesare {requirements}.",

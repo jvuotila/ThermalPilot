@@ -593,11 +593,23 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
     async def test_status_badges_use_usable_sources_and_least_observed_room(self):
         data = await self.c._async_update_data()
         self.assertEqual(data['source_status'], {'prices':True,'prices_required':True,'outdoor':True,'water':True,'water_required':False})
-        self.c.models[self.c.settings['rooms'][0]['id']].update(heated_hours=150,idle_hours=160)
-        self.c.settings['rooms'].append({**self.c.settings['rooms'][0],'id':'new-room'})
-        self.assertEqual(self.c.collection_evidence()['heating_hours'],0)
-        self.c.models['new-room']=deepcopy(self.c.models[self.c.settings['rooms'][0]['id']]);self.c.models['new-room'].update(heated_hours=4,idle_hours=8)
-        self.assertEqual(self.c.collection_evidence(),{'rooms':2,'heating_hours':4,'idle_hours':8})
+        current_room = self.c.settings['rooms'][0]
+        self.c.models[current_room['id']].update(heated_hours=150, idle_hours=8)
+        self.c.settings['rooms'].append({**current_room, 'id': 'new-room', 'name': 'Pesuhuone'})
+        self.assertEqual(self.c.collection_evidence()['heating_hours'], 0)
+        self.assertEqual(self.c.collection_evidence()['heating_room'], 'Pesuhuone')
+        self.c.models['new-room'] = {'heated_hours': 4, 'idle_hours': 160}
+        self.assertEqual(self.c.collection_evidence(), {
+            'rooms': 2,
+            'room_hours': [
+                {'heating_hours': 150, 'idle_hours': 8},
+                {'heating_hours': 4, 'idle_hours': 160},
+            ],
+            'heating_hours': 4,
+            'heating_room': 'Pesuhuone',
+            'idle_hours': 8,
+            'idle_room': current_room['name'],
+        })
         self.hass.states.pop('sensor.water')
         data = await self.c._async_update_data()
         self.assertFalse(data['source_status']['water'])

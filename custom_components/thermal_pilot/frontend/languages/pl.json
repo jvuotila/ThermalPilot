@@ -2,6 +2,9 @@
   "language": "pl",
   "name": "Polski",
   "messages": {
+    "Next level: {level}.": "Następny poziom: {level}.",
+    "{target} per room.": "{target} w każdym pomieszczeniu.",
+    "Lowest: {room} ({current} h).": "Najmniej: {room} ({current} godz.).",
     "Data coverage": "Pokrycie danych",
     "High coverage": "Wysokie",
     "Next level: {level}. Still needed: {requirements}.": "Następny poziom: {level}. Nadal potrzeba {requirements}.",

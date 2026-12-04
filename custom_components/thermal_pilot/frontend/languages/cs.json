@@ -2,6 +2,9 @@
   "language": "cs",
   "name": "Čeština",
   "messages": {
+    "Next level: {level}.": "Další úroveň: {level}.",
+    "{target} per room.": "{target} v každé místnosti.",
+    "Lowest: {room} ({current} h).": "Nejméně: {room} ({current} h).",
     "Data coverage": "Pokrytí dat",
     "High coverage": "Vysoké",
     "Next level: {level}. Still needed: {requirements}.": "Další úroveň: {level}. Ještě je potřeba {requirements}.",

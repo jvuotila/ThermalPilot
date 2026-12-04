@@ -2,6 +2,9 @@
   "language": "nl",
   "name": "Nederlands",
   "messages": {
+    "Next level: {level}.": "Volgend niveau: {level}.",
+    "{target} per room.": "{target} per ruimte.",
+    "Lowest: {room} ({current} h).": "Laagste waarde: {room} ({current} uur).",
     "Data coverage": "Datadekking",
     "High coverage": "Hoog",
     "Next level: {level}. Still needed: {requirements}.": "Volgend niveau: {level}. Nog nodig: {requirements}.",
