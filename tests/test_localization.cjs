@@ -9,7 +9,7 @@ function runtime(fetch){
 }
 (async()=>{
  const requests=[];
- const i18n=runtime(async url=>{requests.push(String(url));const code=new URL(url).pathname.split('/').at(-1).replace('.json','');return {ok:true,json:async()=>catalogs[code]};});
+ const i18n=runtime(async (url,options)=>{assert.equal(options.cache,'no-cache');requests.push(String(url));const code=new URL(url).pathname.split('/').at(-1).replace('.json','');return {ok:true,json:async()=>catalogs[code]};});
  assert.equal(Object.keys(i18n.languageNames).length,25);
  assert.equal(i18n.translateText('History','fi'),'History','Unloaded languages use intact English fallback');
  await Promise.all([i18n.load('fi'),i18n.load('fi')]);
@@ -44,6 +44,24 @@ function runtime(fetch){
   assert.ok(climateSetupLabel, `${code} has a Climate setup tab label`);
   assert.equal(i18n.translateText('Climate setup', code), climateSetupLabel);
   if (code !== 'en') assert.notEqual(climateSetupLabel, 'Climate setup');
+  const coverageStrings = [
+   'Data coverage', 'High coverage', 'Next level: {level}. Still needed: {requirements}.',
+   'High coverage thresholds reached.', '{amount} h of heating observations',
+   '{amount} h of idle observations', '{amount} days of data collection', 'Waiting for observations.',
+  ];
+  for (const key of coverageStrings) {
+   const translated = catalogs[code].messages[key];
+   assert.ok(translated, code + ': ' + key);
+   if (code !== 'en') assert.notEqual(translated, key, code + ': ' + key);
+   assert.deepEqual(translated.match(/\{\w+\}/g), key.match(/\{\w+\}/g), code + ': ' + key);
+  }
+  const remaining = i18n.message('{amount} h of heating observations', {amount:'35,5'}, code);
+  const nextLevel = i18n.message('Next level: {level}. Still needed: {requirements}.', {
+   level: i18n.translateText('Good', code), requirements: remaining,
+  }, code);
+  assert.ok(nextLevel.includes(remaining));
+  assert.doesNotMatch(nextLevel, /\{\w+\}/);
+
   for(const key of ['Saved forecast','Close to reference','Assuming no temperature change performed equally well or better, so the rating is not green.','The benchmark is unavailable, so the rating is not green.']){
    assert.equal(i18n.translateText(key,code),catalogs[code].messages[key],code+' forecast rating explanation');
    if(code!=='en')assert.notEqual(i18n.translateText(key,code),key);

@@ -16,6 +16,9 @@ from .history import HISTORY_HOUR_SECONDS
 from .backup_http import BackupView
 from .sources import price_provider_options, check_sources
 
+# Invalidate browser assets when translations change between integration releases.
+FRONTEND_VERSION = f"{VERSION}-1"
+
 
 async def async_setup_entry(hass, entry):
     domain = hass.data.setdefault(DOMAIN, {})
@@ -54,12 +57,12 @@ async def async_setup_entry(hass, entry):
                         ws_history, ws_reset, ws_manual, ws_manual_heating_card, ws_away, ws_away_calendar_card,
                         ws_status_card, ws_test_sources):
             websocket_api.async_register_command(hass, handler)
-        frontend.add_extra_js_url(hass, f'/thermal_pilot/heat-retention-card.js?v={VERSION}')
-        frontend.add_extra_js_url(hass, f'/thermal_pilot/plan-chart-card.js?v={VERSION}')
-        frontend.add_extra_js_url(hass, f'/thermal_pilot/manual-heating-card.js?v={VERSION}')
-        frontend.add_extra_js_url(hass, f'/thermal_pilot/away-calendar-card.js?v={VERSION}')
-        frontend.add_extra_js_url(hass, f'/thermal_pilot/status-card.js?v={VERSION}')
-        frontend.add_extra_js_url(hass, f'/thermal_pilot/history-chart-card.js?v={VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/heat-retention-card.js?v={FRONTEND_VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/plan-chart-card.js?v={FRONTEND_VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/manual-heating-card.js?v={FRONTEND_VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/away-calendar-card.js?v={FRONTEND_VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/status-card.js?v={FRONTEND_VERSION}')
+        frontend.add_extra_js_url(hass, f'/thermal_pilot/history-chart-card.js?v={FRONTEND_VERSION}')
         hass.http.register_view(BackupView(hass))
         domain['_registered'] = True
     coordinator = PilotCoordinator(hass, entry)
@@ -71,7 +74,7 @@ async def async_setup_entry(hass, entry):
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await panel_custom.async_register_panel(hass, frontend_url_path=DOMAIN,
         webcomponent_name='thermal-pilot-panel', sidebar_title='ThermalPilot',
-        sidebar_icon='mdi:radiator', module_url=f'/thermal_pilot/panel.js?v={VERSION}',
+        sidebar_icon='mdi:radiator', module_url=f'/thermal_pilot/panel.js?v={FRONTEND_VERSION}',
         require_admin=True, config={'entry_id':entry.entry_id})
     entry.async_on_unload(entry.add_update_listener(_options_updated))
     return True
