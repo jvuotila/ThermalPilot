@@ -598,7 +598,8 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.c.settings['rooms'].append({**current_room, 'id': 'new-room', 'name': 'Pesuhuone'})
         self.assertEqual(self.c.collection_evidence()['heating_hours'], 0)
         self.assertEqual(self.c.collection_evidence()['heating_room'], 'Pesuhuone')
-        self.c.models['new-room'] = {'heated_hours': 4, 'idle_hours': 160}
+        self.c.models['new-room'] = deepcopy(self.c.models[current_room['id']])
+        self.c.models['new-room'].update(heated_hours=4, idle_hours=160)
         self.assertEqual(self.c.collection_evidence(), {
             'rooms': 2,
             'room_hours': [

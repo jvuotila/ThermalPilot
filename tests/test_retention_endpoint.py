@@ -44,6 +44,11 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_automatic_module_loading_once_after_static_path_registration(self):
         tree=ast.parse(SOURCE.read_text())
         setup=next(node for node in tree.body if isinstance(node,ast.AsyncFunctionDef) and node.name=='async_setup_entry')
+        frontend_version = next(
+            node for node in tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == 'FRONTEND_VERSION' for target in node.targets)
+        )
         # Run the real registration portion, before unrelated coordinator startup.
         setup.body=setup.body[:2]+[ast.Return(value=ast.Constant(value=True))]
         ast.fix_missing_locations(setup)
@@ -54,7 +59,7 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
                    'StaticPathConfig':lambda *args:args,'frontend':frontend,'BackupView':lambda hass: 'backup-view',
                    'websocket_api':types.SimpleNamespace(async_register_command=lambda hass,handler:None)}
         for name in ('ws_get','ws_subscribe_notifications','ws_retention','ws_plan_chart','ws_save','ws_history','ws_reset','ws_manual','ws_manual_heating_card','ws_away','ws_away_calendar_card','ws_status_card','ws_test_sources'):namespace[name]=object()
-        exec(compile(ast.Module(body=[setup],type_ignores=[]),str(SOURCE),'exec'),namespace)
+        exec(compile(ast.Module(body=[frontend_version,setup],type_ignores=[]),str(SOURCE),'exec'),namespace)
         hass=types.SimpleNamespace(data={},http=types.SimpleNamespace(async_register_static_paths=register_paths,register_view=lambda view:events.append(('view',view))))
         await namespace['async_setup_entry'](hass,None)
         await namespace['async_setup_entry'](hass,None)
@@ -63,17 +68,17 @@ class CardRegistrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('/thermal_pilot/localization.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/card-header.js',[path[0] for path in events[0][1]])
         self.assertIn('/thermal_pilot/languages',[path[0] for path in events[0][1]])
-        self.assertEqual(events[1][1],'/thermal_pilot/heat-retention-card.js?v=test-version')
-
-        self.assertEqual(events[2][1],'/thermal_pilot/plan-chart-card.js?v=test-version')
-        self.assertIn('/thermal_pilot/manual-heating-card.js', [path[0] for path in events[0][1]])
-        self.assertEqual(events[3][1], '/thermal_pilot/manual-heating-card.js?v=test-version')
-        self.assertIn('/thermal_pilot/away-calendar-card.js', [path[0] for path in events[0][1]])
-        self.assertEqual(events[4][1], '/thermal_pilot/away-calendar-card.js?v=test-version')
-        self.assertIn('/thermal_pilot/status-card.js', [path[0] for path in events[0][1]])
-        self.assertEqual(events[5][1], '/thermal_pilot/status-card.js?v=test-version')
-        self.assertIn('/thermal_pilot/history-chart-card.js', [path[0] for path in events[0][1]])
-        self.assertEqual(events[6][1], '/thermal_pilot/history-chart-card.js?v=test-version')
+        version = namespace['FRONTEND_VERSION']
+        self.assertTrue(version.startswith('test-version-'))
+        modules = (
+            'heat-retention-card', 'plan-chart-card', 'manual-heating-card',
+            'away-calendar-card', 'status-card', 'history-chart-card',
+        )
+        self.assertEqual([url for event, url in events if event == 'module'], [
+            f'/thermal_pilot/{module}.js?v={version}' for module in modules
+        ])
+        for module in modules:
+            self.assertIn(f'/thermal_pilot/{module}.js', [path[0] for path in events[0][1]])
 
 class PlanChartEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
