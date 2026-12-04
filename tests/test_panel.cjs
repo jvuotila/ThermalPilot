@@ -1495,6 +1495,43 @@ for(const tab of ['overview','history','rooms','settings']){
  }
 }
 desktopStatus.statusDetailsOpen=true;assert.match(desktopStatus.compactStatusView(),/id="status-details" open/);
+{
+ const panel = new Component();
+ const listeners = new Set();
+ panel.ownerDocument = {
+  addEventListener(type, listener, capture) {
+   assert.equal(type, 'click');
+   assert.equal(capture, true);
+   listeners.add(listener);
+  },
+  removeEventListener(type, listener, capture) {
+   assert.equal(type, 'click');
+   assert.equal(capture, true);
+   listeners.delete(listener);
+  },
+ };
+ const summary = {}, content = {};
+ const details = {open:true};
+ panel.statusDetailsOpen = true;
+ panel.shadowRoot.querySelector = selector => selector === '#status-details' ? details : null;
+ panel.connectedCallback();
+ try {
+  const click = (...path) => {
+   for (const listener of listeners) listener({composedPath: () => path});
+  };
+  click(content, details, panel);
+  click(summary, details, panel);
+  assert.equal(details.open, true);
+  assert.equal(panel.statusDetailsOpen, true);
+  click({});
+  assert.equal(details.open, false);
+  assert.equal(panel.statusDetailsOpen, false);
+ } finally {
+  panel.disconnectedCallback();
+ }
+ assert.equal(listeners.size, 0);
+}
+
 desktopStatus.settings.water_entity='';assert.match(desktopStatus.compactStatusView(),/compact-no-water/);assert.doesNotMatch(desktopStatus.compactStatusView(),/Lämmitysveden lämpötila/);
 desktopStatus.info.data.outdoor=null;assert.match(desktopStatus.compactStatusView(),/<strong>—<small> °C/);
 console.log('Desktop status stays outside every tab, preserves alerts and mobile cards, handles missing water, localizes details and uses separate help IDs.');

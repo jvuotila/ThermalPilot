@@ -558,6 +558,13 @@ class ThermalPilotPanel extends HTMLElement {
     if(this.isConnected)this.subscribeNotifications();
   }
   connectedCallback(){
+    this.statusDetailsOutsideClick = event => {
+      const details = this.shadowRoot.querySelector('#status-details');
+      if (!details?.open || event.composedPath().includes(details)) return;
+      this.statusDetailsOpen = false;
+      details.open = false;
+    };
+    this.ownerDocument?.addEventListener('click', this.statusDetailsOutsideClick, true);
     if(this._hass)this.load();
     this.subscribeNotifications();
     this.timer=setInterval(()=>{
@@ -565,7 +572,9 @@ class ThermalPilotPanel extends HTMLElement {
       if(!['settings','rooms'].includes(this.tab))this.load();
     },60000);
   }
-  disconnectedCallback(){this.cancelPanelLoads();this.stopNotificationSubscription();this.notificationDrawer?.close();this.awayDialog?.close();this.manualDialog?.close();this.settingTooltipCleanup?.();this.priceResizeObserver?.disconnect();this.temperatureResizeObserver?.disconnect();clearTimeout(this.manualSessionTimer);clearInterval(this.timer);clearTimeout(this.saveMessageTimer);}
+  disconnectedCallback(){
+    this.ownerDocument?.removeEventListener('click', this.statusDetailsOutsideClick, true);
+    this.cancelPanelLoads();this.stopNotificationSubscription();this.notificationDrawer?.close();this.awayDialog?.close();this.manualDialog?.close();this.settingTooltipCleanup?.();this.priceResizeObserver?.disconnect();this.temperatureResizeObserver?.disconnect();clearTimeout(this.manualSessionTimer);clearInterval(this.timer);clearTimeout(this.saveMessageTimer);}
   get entry(){return this._panel?.config?.entry_id;}
   manualControlStatus(id,info=this.info,settings=this.settings){
     const t=value=>translateText(value,settings?.language||'en');
@@ -4079,7 +4088,10 @@ details{scroll-margin-block:16px}
     this.bindResponsiveTemperatureCharts();
     this.bindHistoryRoomCharts();
     this.bindSettingTooltips();
-    const statusDetails=this.shadowRoot.querySelector('#status-details');statusDetails?.addEventListener('toggle',()=>{this.statusDetailsOpen=statusDetails.open;});
+    const statusDetails = this.shadowRoot.querySelector('#status-details');
+    statusDetails?.addEventListener('toggle', () => {
+      if (statusDetails.getRootNode() === this.shadowRoot) this.statusDetailsOpen = statusDetails.open;
+    });
     const retention=this.shadowRoot.querySelector('#retention-accordion');if(retention)retention.addEventListener('toggle',()=>{this.retentionOpen=retention.open;});
     const retentionHelp=this.shadowRoot.querySelector('#retention-help');retentionHelp?.addEventListener('toggle',()=>{this.retentionHelpOpen=retentionHelp.open;});
     const priceAccordion=this.shadowRoot.querySelector('#price-accordion');if(priceAccordion){const tab=this.tab;priceAccordion.addEventListener('toggle',()=>{this.priceAccordionState??={};this.priceAccordionState[tab]=priceAccordion.open;});}
