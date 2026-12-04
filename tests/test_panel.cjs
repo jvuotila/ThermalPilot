@@ -1390,12 +1390,27 @@ console.log('Dynamic model and data-coverage tooltips are fully Finnish, includi
 
 assert.match(finnishHelpPanel.overview(),/Tietojen kattavuus: Vähäinen/);
 assert.doesNotMatch(finnishHelpPanel.overview(),/Data coverage:|kattavuus: Low|Collected-data coverage/);
-for(const [hours,days,label] of [[3,1,'Rajallinen'],[12,3,'Kehittyvä'],[48,14,'Hyvä'],[120,42,'Korkea']]){
+assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="0"/);
+for(const [hours,days,label,progress] of [[3,1,'Rajallinen',25],[12,3,'Kehittyvä',50],[48,14,'Hyvä',75],[120,42,'Korkea',100]]){
  finnishHelpPanel.info.data.collection_evidence={rooms:1,heating_hours:hours,idle_hours:hours};
  finnishHelpPanel.info.data.updated='2026-10-16T12:00:00Z';
  finnishHelpPanel.info.data.history_info={started_at:Date.parse('2026-10-16T12:00:00Z')/1000-days*86400};
  assert.ok(finnishHelpPanel.overview().includes('Tietojen kattavuus: '+label));
+ const markup = finnishHelpPanel.compactStatusView();
+ assert.ok(markup.includes(`aria-valuenow="${progress}"`));
+ assert.match(markup, new RegExp(`aria-valuetext="${label} · ${progress}\\s%"`));
 }
+const collectionData = finnishHelpPanel.info.data;
+collectionData.collection_evidence = {rooms:1, heating_hours:12.5, idle_hours:426.9};
+assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="50"/);
+assert.match(finnishHelpPanel.compactStatusView(), /tarvitaan vielä 35,5 h lämmityshavaintoja/);
+collectionData.collection_evidence = {rooms:1, heating_hours:150, idle_hours:60};
+assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="79"/);
+assert.match(finnishHelpPanel.compactStatusView(), /tarvitaan vielä 60 h lepohavaintoja/);
+collectionData.collection_evidence.idle_hours = 150;
+collectionData.history_info.started_at += 14*86400;
+assert.match(finnishHelpPanel.compactStatusView(), /aria-valuenow="87"/);
+assert.match(finnishHelpPanel.compactStatusView(), /tarvitaan vielä 14 vrk keruuaikaa/);
 console.log('Every data-coverage badge level is translated as a complete Finnish phrase.');
 
 finnishHelpPanel.settings.house_distribution='water_floor';finnishHelpPanel.settings.water_entity='sensor.water';

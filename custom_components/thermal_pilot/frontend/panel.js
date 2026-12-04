@@ -3047,11 +3047,29 @@ class ThermalPilotPanel extends HTMLElement {
     const heating=Math.max(0,Number(evidence.heating_hours)||0),idle=Math.max(0,Number(evidence.idle_hours)||0);
     const start=data.history_info?.started_at;
     const now=data.updated?new Date(data.updated).getTime()/1000:Date.now()/1000;
-    const days=start!=null?Math.max(0,(now-start)/86400):0;
+    const days=start!=null?Math.max(0,(now-start)/86400)||0:0;
     const levels=[['Low',0,0],['Limited',3,1],['Developing',12,3],['Good',48,14],['High',120,42]];
     let level=0;
     if(evidence.rooms)levels.forEach(([,hours,age],i)=>{if(heating>=hours&&idle>=hours&&days>=age)level=i;});
-    return {label:levels[level][0],level,
+    const [label, hours, age] = levels[level];
+    const next = levels[level + 1];
+    let progress = evidence.rooms ? 100 : 0;
+    let remaining = [];
+    if (next) {
+      const [, nextHours, nextAge] = next;
+      const criteria = [
+        {value: heating, start: hours, target: nextHours, text: '{amount} h of heating observations'},
+        {value: idle, start: hours, target: nextHours, text: '{amount} h of idle observations'},
+        {value: days, start: age, target: nextAge, text: '{amount} days of data collection'},
+      ];
+      if (evidence.rooms) {
+        const fraction = Math.min(...criteria.map(({value, start, target}) => (value - start) / (target - start)));
+        progress = Math.floor(100 * (level + fraction) / (levels.length - 1));
+      }
+      remaining = criteria.filter(({value, target}) => value < target)
+        .map(({value, target, text}) => this.helpText(text, {amount: Math.ceil((target - value) * 10) / 10}));
+    }
+    return {label,level,progress,nextLabel:next?.[0],remaining,
       detail:this.helpText('Collected-data coverage, not model reliability. Least-observed room: {heating} heating hours and {idle} idle hours. Collection began {days} days ago. Limited: 3 hours each / 1 day; Developing: 12 hours each / 3 days; Good: 48 hours each / 14 days; High: 120 hours each / 42 days. All criteria must be met. Learning continues at every level.',{heating:heating.toFixed(1).replace('.',this.settings?.language==='fi'?',':'.'),idle:idle.toFixed(1).replace('.',this.settings?.language==='fi'?',':'.'),days:Math.floor(days)})};
   }
   headerStatus(){
@@ -3084,6 +3102,31 @@ class ThermalPilotPanel extends HTMLElement {
       : '';
     return {latest,started,coverage,missingText,retention};
   }
+  collectionProgressView(quality, language){
+    const percent = new Intl.NumberFormat(language, {style: 'percent'});
+    const highCoverage = this.t('High coverage');
+    const label = quality.label === 'High' && highCoverage !== 'High coverage'
+      ? highCoverage
+      : this.t(quality.label);
+    const value = `${label} · ${percent.format(quality.progress / 100)}`;
+    const detail = quality.remaining.length
+      ? this.helpText('Next level: {level}. Still needed: {requirements}.', {
+        level: this.t(quality.nextLabel),
+        requirements: new Intl.ListFormat(language).format(quality.remaining),
+      })
+      : this.t(quality.nextLabel ? 'Waiting for observations.' : 'High coverage thresholds reached.');
+    return `<div class="collection-progress" data-user-text>
+      <div class="collection-progress-heading">
+        <h4 id="collection-progress-title">${escapeHTML(this.t('Data coverage'))}</h4>
+        <span aria-hidden="true">${escapeHTML(value)}</span>
+      </div>
+      <div class="collection-progress-track" role="progressbar" aria-labelledby="collection-progress-title"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="${quality.progress}" aria-valuetext="${escapeHTML(value)}"
+        aria-describedby="collection-progress-detail" style="--collection-progress:${quality.progress}%"></div>
+      <div class="collection-progress-scale" aria-hidden="true"><span>${percent.format(0)}</span><span>${percent.format(1)}</span></div>
+      <p id="collection-progress-detail">${escapeHTML(detail)}</p>
+    </div>`;
+  }
   compactStatusView(){
     if(!this.info?.data)return '';
     const data=this.info.data,quality=this.collectionQuality(),language=this.settings?.language||'en';
@@ -3091,7 +3134,7 @@ class ThermalPilotPanel extends HTMLElement {
     const water=waterDistribution(this.settings)&&this.settings.water_entity;
     const metric=(label,value,entity)=>`<div class="compact-metric"><span>${escapeHTML(this.t(label))}</span><strong${this.statusTemperatureAction(value,entity,label)}>${temp(value)}<small> °C</small></strong></div>`;
     const history=this.collectionHistoryDetails(data);
-    return `<aside class="compact-status${water?'':' compact-no-water'}" aria-label="${escapeHTML(this.t('ThermalPilot status'))}"><div class="compact-badges"><span class="compact-label">${escapeHTML(this.t('Operation'))}</span>${this.controlBadges('header-status-help')}</div>${metric('Outdoor temperature',data.outdoor,this.settings?.outdoor_entity)}${water?metric('Heating water temperature',data.water,this.settings?.water_entity):''}<div class="compact-secondary"><span class="compact-label">${escapeHTML(this.t('Data collection'))}</span><span class="status-pill quality quality-${quality.level}" tabindex="0" title="${escapeHTML(quality.detail)}">${escapeHTML(this.t('Data coverage: '+quality.label))}${tooltipInfoIcon}</span><details class="compact-extra" id="status-details" ${this.statusDetailsOpen?'open':''}><summary>${escapeHTML(this.t('Details'))} <span>· ${escapeHTML(data.updated?new Date(data.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'—')}</span></summary><div class="compact-extra-body"><h3>${escapeHTML(this.t('ThermalPilot status'))}</h3><dl><dt>${escapeHTML(this.t('Latest recorded observation'))}</dt><dd>${escapeHTML(history.latest)}</dd>${history.coverage?`<dt>${escapeHTML(this.t('Rooms with observations in the last 24 hours'))}</dt><dd>${history.coverage}${history.missingText?`<div data-user-text>${escapeHTML(history.missingText)}</div>`:''}</dd>`:''}<dt>${escapeHTML(this.t('Last update'))}</dt><dd>${escapeHTML(data.updated?timeLabel(data.updated):'—')}</dd><dt>${escapeHTML(this.t('Collection started:'))}</dt><dd>${escapeHTML(history.started)}</dd></dl>${history.retention?`<p>${escapeHTML(history.retention)}</p>`:''}<p>${escapeHTML(this.t(data.heating_active===false?'Observation and learning are stopped.':'Observation and learning are enabled.'))}</p></div></details></div></aside>`;
+    return `<aside class="compact-status${water?'':' compact-no-water'}" aria-label="${escapeHTML(this.t('ThermalPilot status'))}"><div class="compact-badges"><span class="compact-label">${escapeHTML(this.t('Operation'))}</span>${this.controlBadges('header-status-help')}</div>${metric('Outdoor temperature',data.outdoor,this.settings?.outdoor_entity)}${water?metric('Heating water temperature',data.water,this.settings?.water_entity):''}<div class="compact-secondary"><span class="compact-label">${escapeHTML(this.t('Data collection'))}</span><span class="status-pill quality quality-${quality.level}" tabindex="0" title="${escapeHTML(quality.detail)}">${escapeHTML(this.t('Data coverage: '+quality.label))}${tooltipInfoIcon}</span><details class="compact-extra" id="status-details" ${this.statusDetailsOpen?'open':''}><summary>${escapeHTML(this.t('Details'))} <span>· ${escapeHTML(data.updated?new Date(data.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'—')}</span></summary><div class="compact-extra-body"><h3>${escapeHTML(this.t('ThermalPilot status'))}</h3>${this.collectionProgressView(quality,language)}<dl><dt>${escapeHTML(this.t('Latest recorded observation'))}</dt><dd>${escapeHTML(history.latest)}</dd>${history.coverage?`<dt>${escapeHTML(this.t('Rooms with observations in the last 24 hours'))}</dt><dd>${history.coverage}${history.missingText?`<div data-user-text>${escapeHTML(history.missingText)}</div>`:''}</dd>`:''}<dt>${escapeHTML(this.t('Last update'))}</dt><dd>${escapeHTML(data.updated?timeLabel(data.updated):'—')}</dd><dt>${escapeHTML(this.t('Collection started:'))}</dt><dd>${escapeHTML(history.started)}</dd></dl>${history.retention?`<p>${escapeHTML(history.retention)}</p>`:''}<p>${escapeHTML(this.t(data.heating_active===false?'Observation and learning are stopped.':'Observation and learning are enabled.'))}</p></div></details></div></aside>`;
   }
   controlBadges(prefix='status-help'){
     const data=this.info?.data||{},settings=this.settings||{};
@@ -3908,6 +3951,17 @@ details{scroll-margin-block:16px}
  .compact-extra>summary span{font-variant-numeric:tabular-nums}
  .compact-extra-body{position:absolute;right:0;top:calc(100% + 10px);z-index:80;width:320px;border:1px solid var(--divider-color,#c4d0d6);border-radius:10px;padding:16px;background:var(--card-background-color,white);box-shadow:0 5px 20px #0002}
  .compact-extra-body h3{margin:0 0 14px;font-size:16px}
+ .collection-progress{margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid var(--divider-color,#e8e8e8)}
+ .collection-progress-heading,.collection-progress-scale{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+ .collection-progress-heading{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+ .collection-progress-heading h4{margin:0;font:inherit}
+ .collection-progress-track{position:relative;overflow:hidden;height:8px;margin-top:7px;border-radius:5px;background:var(--divider-color,#ebeef0)}
+ .collection-progress-track::before{content:"";position:absolute;inset:0;background:linear-gradient(to right,#c54447,#db8035 25%,#c49a0e 50%,#759b43 75%,#218753);clip-path:inset(0 calc(100% - var(--collection-progress)) 0 0 round 5px)}
+ :host(:dir(rtl)) .collection-progress-track::before{transform:scaleX(-1)}
+ .collection-progress-scale,.collection-progress #collection-progress-detail{color:var(--secondary-text-color,#526671)}
+ .collection-progress-scale{margin-top:4px;font-size:11px}
+ .collection-progress #collection-progress-detail{margin-top:6px;font-size:12px}
+ @media(forced-colors:active){.collection-progress-track{outline:1px solid CanvasText}.collection-progress-track::before{background:Highlight;forced-color-adjust:none}}
  .compact-extra-body dl{margin:0;display:grid;gap:4px}
  .compact-extra-body dt{color:var(--secondary-text-color,#526671);font-size:12px}
  .compact-extra-body dd{margin:0 0 8px;font-size:14px}
