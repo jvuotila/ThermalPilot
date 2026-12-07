@@ -425,12 +425,26 @@ Human-readable code is a requirement, not an optional improvement.
 
 ## Release and Branch Workflow
 
-The project is preparing its first 1.0 release. Do not publish that release or
-create its tag without the user’s release instruction and completed validation.
-After 1.0, develop features and fixes on separate branches and review them in
-pull requests before merging to the release branch. Keep release numbers and
-notes consistent with the published code. Do not include private backup dumps,
-local investigation files or credentials in a commit or release.
+Use this branch workflow for all new features and fixes:
+
+- Before creating or switching to a branch or editing files for a feature or fix,
+  ask the user which branch to use. Suggest the appropriate branch name if the
+  user has not chosen one. Wait for the answer before making changes.
+  A branch explicitly specified by the user for the task counts as the answer.
+  Read-only investigation may proceed while waiting.
+- Create `feature/<name>` and `fix/<name>` branches from `development`. Reuse an
+  existing branch when the user chooses one. Open pull requests against
+  `development` for review and validation before merging.
+- Use `main` for releases. Merge `development` into `main` when a release is
+  approved. Create a tag or publish a release only when the user asks for it and
+  validation is complete. Confirm that the tag matches the version declared by
+  the integration at the tagged commit.
+- Add user-visible changes to the Unreleased section of `CHANGELOG.md` as part
+  of feature and fix work. Turn those entries into a versioned section for each
+  release and use it to write the GitHub release notes.
+
+Keep private backup dumps, local investigation files, and credentials out of
+commits and releases.
 
 When adding source compatibility, keep documented response fixtures and tests
 for units, timestamps, missing data and failure handling. Distinguish fixture
