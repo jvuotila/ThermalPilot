@@ -2,6 +2,8 @@
   "language": "sq",
   "name": "Shqip",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Kohëzgjatja minimale e ngrohjes së garazhit (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Çmimi i energjisë nuk e ndërpret ngrohjen para këtij afati. Kufiri i sipërm i temperaturës dhe mbrojtja e derës kanë përparësi.",
     "Next level: {level}.": "Niveli tjetër: {level}.",
     "{target} per room.": "{target} për çdo dhomë.",
     "Lowest: {room} ({current} h).": "Më pak: {room} ({current} orë).",

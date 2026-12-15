@@ -1048,6 +1048,8 @@ class PilotCoordinator(DataUpdateCoordinator):
         # minimum run. Keep observation-fit continuity separate from this lock.
         session_room = dict(room)
         session_room.pop('shared_air_signature', None)
+        garage_policy = ([room['garage_minimum_run_minutes']]
+                         if room.get('is_garage') and air_room(room, self.settings) else [])
         return learning_fingerprint(session_room, self.settings) + [
             effective.get('heat_control'), effective.get('minimum'), effective.get('maximum'),
             effective.get('boost'), effective.get('setback'), room.get('garage_strategy'), room.get('garage_heat_source', 'air_to_air'),
@@ -1060,7 +1062,7 @@ class PilotCoordinator(DataUpdateCoordinator):
             self.settings['minimum_run_minutes'], self.settings['start_offset_minutes'],
             self.settings['stop_offset_minutes'], self.settings['heating_enabled'],
             self.settings['simulation_enabled'],
-        ] + price_policy + ([room.get('heating_priority', 'independent'),
+        ] + garage_policy + price_policy + ([room.get('heating_priority', 'independent'),
                             room.get('assist_below_target', .5), room.get('secondary_pump_entity', '')]
                            if room.get('heating_priority') == 'heat_pump_preferred' else [])
 
@@ -1465,6 +1467,9 @@ class PilotCoordinator(DataUpdateCoordinator):
             garage_strategy = room['garage_strategy'] if room.get('is_garage') else None
             price_aware_garage = garage_strategy == 'price_aware_limits'
             garage_cycle = garage_strategy in ('temperature', 'price_aware_limits')
+            garage_pump = room.get('is_garage') and room.get('air_control')
+            run_deadline = self.air_control.garage_run_until(room) if garage_pump else None
+            garage_run_until = datetime.fromtimestamp(run_deadline, now.tzinfo) if run_deadline is not None else None
             if garage_cycle:
                 cycle = self.air_control.cycles.get(room_id, {})
                 heating = bool(thermostat_state and thermostat_state.state == 'heat')
@@ -1640,7 +1645,9 @@ class PilotCoordinator(DataUpdateCoordinator):
                                 midpoint, latitude, longitude, room.get('solar_direction', 'south')
                             ))
                     pricing_mode = self.settings['pricing_mode']
-                    if pricing_mode == 'flexible':
+                    if garage_pump:
+                        minimum_run_minutes = room['garage_minimum_run_minutes']
+                    elif pricing_mode == 'flexible':
                         minimum_run_minutes = self.settings['minimum_run_minutes']
                     elif pricing_mode == 'hourly':
                         minimum_run_minutes = 60
@@ -1671,11 +1678,16 @@ class PilotCoordinator(DataUpdateCoordinator):
                         'reduction_available': previous_run.get('reduction_available', previous_run.get('heat', False)),
                         'previous_run_hours': max(0, (now.timestamp() - previous_run.get('since', now.timestamp())) / 3600),
                     }
+                    if garage_strategy == 'tariff' and garage_run_until is not None and garage_run_until > now:
+                        remaining = (garage_run_until - now).total_seconds() / 3600
+                        settings.update(previous_suggested_heat=True, previous_control_mode='boost',
+                                        previous_run_hours=max(0, minimum_run_minutes / 60 - remaining))
                     if price_aware_garage:
                         room_slots = pump_slots if room_water and room_heat_source(room, self.settings) == 'air_to_water' else slots
                         water_factor = water_heating_factor(planning_water if room_water else None, temperature)
                         result['plan'] = await self.hass.async_add_executor_job(
-                            partial(garage_cycle_plan, price_aware=True, water_factor=water_factor),
+                            partial(garage_cycle_plan, price_aware=True, water_factor=water_factor,
+                                    run_until=garage_run_until, cycle_paused=cycle.get('garage_cycle_paused', False)),
                             settings, deepcopy(model), temperature, outdoors, room_slots, now, heating,
                         )
                     elif garage_cycle:

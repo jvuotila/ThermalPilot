@@ -2,6 +2,8 @@
   "language": "fi",
   "name": "Finnish",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Autotallin lämmitysjakson vähimmäiskesto (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Sähkön hinta voi keskeyttää automaattisen lämmitysjakson vasta tämän ajan jälkeen. Ylälämpöraja ja oven suojaus voivat katkaista jakson aiemmin.",
     "Next level: {level}.": "Seuraava taso on {level}.",
     "{target} per room.": "Tavoite jokaiselle huoneelle on {target}.",
     "Lowest: {room} ({current} h).": "Pienin kertymä: {room} ({current} h).",

@@ -10,7 +10,7 @@ from itertools import chain
 from statistics import median
 import math
 from .const import (
-    DEFAULTS, AIR_INITIAL_LAG_HOURS, GARAGE_INITIAL_COOLING_HOURS,
+    DEFAULTS, ROOM_DEFAULTS, AIR_INITIAL_LAG_HOURS, GARAGE_INITIAL_COOLING_HOURS,
     HOUSE_COOLING_REFERENCES, MIN_LEARNING_INTERVAL_SECONDS,
     AIR_MAX_TEMPERATURE_RATE_PER_HOUR, WATER_REFERENCE,
 )
@@ -1541,7 +1541,7 @@ def fallback_season(
 
 def garage_cycle_plan(
     room, model, temperature, outdoors, slots, now, heating=False, *,
-    price_aware=False, water_factor=1.0,
+    price_aware=False, water_factor=1.0, run_until=None, cycle_paused=False,
 ):
     """Forecast garage cycles, with optional pauses until cheaper electricity."""
     pump = room.get('garage_heat_source', 'air_to_air') == 'air_to_air'
@@ -1554,7 +1554,11 @@ def garage_cycle_plan(
     loss = effective_loss(model, room.get('wind_speed'))
     gain = model['gain'] * water_factor
     base_gain = model.get('base_gain', 0)
-    minimum_run_minutes = room.get('minimum_run_minutes', 60)
+    minimum_run_minutes = (
+        room.get('garage_minimum_run_minutes', ROOM_DEFAULTS['garage_minimum_run_minutes'])
+        if pump else room.get('minimum_run_minutes', 60)
+    )
+    minimum_run = timedelta(minutes=minimum_run_minutes)
     if price_aware and slots:
         price_aware = any(slot.planning_rate != slots[0].planning_rate for slot in slots)
 
@@ -1591,6 +1595,7 @@ def garage_cycle_plan(
         return False
 
     cycle_active = heating
+    was_heating = heating and not cycle_paused
     response = model['response']
     rows = []
     for index, (slot, outdoor) in enumerate(zip(slots, outdoors)):
@@ -1606,9 +1611,15 @@ def garage_cycle_plan(
             cycle_active = True
         price_pause = (
             price_aware and cycle_active and temperature > lower_limit
+            and (run_until is None or start >= run_until)
             and can_pause(index, start, temperature, response)
         )
         heating = cycle_active and not price_pause
+        if pump and maintenance is None and heating and not was_heating:
+            run_until = start + minimum_run
+        elif not heating:
+            run_until = None
+        was_heating = heating
         temperature, response = advance(temperature, response, outdoor, hours, heating)
         rows.append({
             'start':start.isoformat(),

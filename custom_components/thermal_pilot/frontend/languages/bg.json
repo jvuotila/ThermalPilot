@@ -2,6 +2,8 @@
   "language": "bg",
   "name": "Български",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Минимална продължителност на отопление в гаража (мин)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Цената на тока не прекъсва цикъла преди този срок. Горната температурна граница и защитата при отворена врата имат предимство.",
     "Next level: {level}.": "Следващо ниво: {level}.",
     "{target} per room.": "{target} за всяка стая.",
     "Lowest: {room} ({current} h).": "Най-малко: {room} ({current} ч).",
