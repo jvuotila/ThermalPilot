@@ -2,6 +2,8 @@
   "language": "sk",
   "name": "Slovenčina",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Minimálny čas vykurovania garáže (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Cena elektriny nepreruší vykurovanie pred uplynutím tohto času. Horný teplotný limit a ochrana pri otvorených dverách majú prednosť.",
     "Next level: {level}.": "Ďalšia úroveň: {level}.",
     "{target} per room.": "{target} v každej miestnosti.",
     "Lowest: {room} ({current} h).": "Najmenej: {room} ({current} h).",

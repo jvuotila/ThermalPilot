@@ -1776,6 +1776,33 @@ class GarageCoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(suggestion['mode'], 'heat')
         self.assertEqual(self.hass.services.async_call.call_args.args[2]['hvac_mode'], 'heat')
 
+    async def test_garage_minimum_run_survives_replanning_until_the_deadline(self):
+        self.garage.update(garage_strategy='price_aware_limits', garage_minimum=7, garage_maximum=10,
+                           garage_minimum_run_minutes=30)
+        self.c.settings.update(rooms=[self.garage], simulation_enabled=False, live_control_confirmed=True,
+                               minimum_run_minutes=60)
+        self.hass.states['sensor.garage'].state = '6.9'
+        self.hass.states['sensor.price'].attributes['today'] = [40] * 4 + [12] * 92
+        room_id = self.garage['id']
+        self.c.data = await self.c._async_update_data()
+        self.assertEqual(self.c.data['rooms'][room_id]['pump_suggestion']['mode'], 'heat')
+
+        pump = self.hass.states['climate.garage']
+        pump.state = 'heat'
+        pump.attributes.update(hvac_action='heating', temperature=16)
+        await self.c.update_command_state(now + timedelta(minutes=1))
+        self.hass.states['sensor.garage'].state = '8.5'
+        with patch.object(dt, 'utcnow', return_value=now + timedelta(minutes=15)):
+            data = await self.c._async_update_data()
+        self.assertTrue(data['rooms'][room_id]['plan']['slots'][0]['heat'])
+        self.assertEqual(data['rooms'][room_id]['pump_suggestion']['mode'], 'heat')
+
+        with patch.object(dt, 'utcnow', return_value=now + timedelta(minutes=31)):
+            data = await self.c._async_update_data()
+        self.assertTrue(data['rooms'][room_id]['plan']['slots'][0]['garage_price_pause'])
+        self.assertEqual(data['rooms'][room_id]['pump_suggestion']['mode'], 'fan_only')
+        self.assertEqual(self.hass.services.async_call.call_args.args[2]['hvac_mode'], 'fan_only')
+
     async def test_simulation_and_relinquish_are_separate_from_floor_targets(self):
         self.c.settings.update(rooms=[self.garage],price_entity='')
         await self.c._async_update_data();self.hass.services.async_call.assert_not_awaited()

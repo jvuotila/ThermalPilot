@@ -7,6 +7,8 @@ const context={HTMLElement:Element,customElements:{get:()=>undefined,define:(_,v
 vm.createContext(context);vm.runInContext(readFrontendSource(path.join(__dirname,'../custom_components/thermal_pilot/frontend/panel.js')),context);
 const source=fs.readFileSync(path.join(__dirname,'../PREVIEW.html'),'utf8');
 const info=JSON.parse(source.match(/const demo=([\s\S]*?);const states=/)[1]);
+info.room_fields.push(['garage_minimum_run_minutes','Garage heat pump minimum run (minutes)','number',15,120,1]);
+info.room_defaults.garage_minimum_run_minutes=15;
 const panel=new Panel();panel.info=info;panel.settings=structuredClone(info.settings);panel.tab='rooms';
 panel._hass={states:{'climate.test':{entity_id:'climate.test',state:'heat',attributes:{friendly_name:'Test thermostat',hvac_modes:['heat','off'],fan_modes:['high'],swing_modes:['both']}}}};
 const room={...info.room_defaults,id:'garage',name:'Garage',thermostat:'climate.test',is_garage:true,garage_fan_heat:'high',garage_swing:'both',garage_door_entities:['binary_sensor.door']};
@@ -29,7 +31,7 @@ for(const heatSource of houseSources){
   assert.match(html,/Use house heating system/);
   assert.ok(html.includes('value="house"'));assert.ok(html.includes('value="air_to_air"'));
   assert.ok(!html.includes('value="gas_boiler"'));
-  for(const key of ['garage_heat_target','garage_fan_heat','garage_fan_idle','garage_fan_presence','garage_swing','garage_swing_idle','garage_door_delay','garage_presence_entities']){
+  for(const key of ['garage_heat_target','garage_minimum_run_minutes','garage_fan_heat','garage_fan_idle','garage_fan_presence','garage_swing','garage_swing_idle','garage_door_delay','garage_presence_entities']){
    assert.equal(html.includes(`room0.${key}`),pump,`${selection}/${heatSource}: ${key}`);
   }
   assert.equal(html.includes('data-field="room0.activity_entity"'),!pump);
@@ -38,6 +40,13 @@ for(const heatSource of houseSources){
   assert.equal(room.garage_fan_heat,'high');assert.equal(room.garage_swing,'both');
  }
 }
+room.garage_heat_source='air_to_air';
+room.garage_use_fan_only=false;
+room.garage_strategy='temperature';
+assert.doesNotMatch(panel.roomSettingsFields(room,0), /room0\.garage_minimum_run_minutes/);
+room.garage_strategy='price_aware_limits';
+assert.match(panel.roomSettingsFields(room,0), /data-field="room0\.garage_minimum_run_minutes"[^>]*value="15"/);
+room.garage_use_fan_only=true;
 panel.settings.house_heat_source='electric_resistance';room.garage_heat_source='house';
 for(const sensors of [[],['']]){
  room.garage_door_entities=sensors;

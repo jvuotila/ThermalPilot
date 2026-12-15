@@ -70,3 +70,20 @@ class AirResponseTests(unittest.TestCase):
         flat_plan = garage_cycle_plan(room, model, 8.5, outdoors, flat_slots, now, True, price_aware=True)
         temperature_plan = garage_cycle_plan(room, model, 8.5, outdoors, flat_slots, now, True)
         self.assertEqual(flat_plan, temperature_plan)
+
+    def test_garage_price_planner_compares_full_configured_run_and_preserves_a_running_cycle(self):
+        room = {**DEFAULTS, **ROOM_DEFAULTS, 'is_garage': True, 'air_control': True,
+                'garage_heat_source': 'air_to_air', 'minimum': 7, 'maximum': 10,
+                'minimum_run_minutes': 60, 'garage_minimum_run_minutes': 15}
+        model = {**initial_model(room), 'loss': 0.02, 'gain': 1.0, 'response': 0.5}
+        now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+        quarter = timedelta(minutes=15)
+        rates = [40, 4, 100, 100, 100]
+        slots = [Slot(now + i * quarter, now + (i + 1) * quarter, rate) for i, rate in enumerate(rates)]
+        outdoors = [-2] * len(slots)
+        def plan_with(**options):
+            return garage_cycle_plan(room, model, 8.5, outdoors, slots, now, True, price_aware=True, **options)
+        self.assertTrue(plan_with()['slots'][0]['garage_price_pause'])
+        self.assertTrue(plan_with(run_until=now + quarter)['slots'][0]['heat'])
+        room['garage_minimum_run_minutes'] = 30
+        self.assertTrue(plan_with()['slots'][0]['heat'])
