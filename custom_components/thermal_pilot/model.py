@@ -1061,7 +1061,8 @@ def plan(
         return result
     cheap_rate = rates[len(rates) // 4]
     highest_rate = rates[-1]
-    if highest_rate - cheap_rate <= .5 * abs(cheap_rate):
+    expensive_rate = cheap_rate + .5 * abs(cheap_rate)
+    if highest_rate <= expensive_rate:
         return result
     typical_rate = median(rates)
     if typical_rate == highest_rate:
@@ -1070,35 +1071,102 @@ def plan(
         typical_rate = cheap_rate
     peak_rate = max(0.0, (typical_rate + highest_rate) / 2)
 
-    def expenditure(plan_result: dict[str, Any]) -> tuple[float, float]:
-        cost = peak_premium = 0.0
+    upper_quartile = rates[3 * len(rates) // 4]
+
+    def expenditure(plan_result: dict[str, Any]) -> tuple[float, float, float]:
+        cost = peak_premium = expensive_cost = 0.0
         for slot, row in zip(active_slots, plan_result['slots']):
             if row['predicted_demand']:
                 hours = (slot.end - max(now, slot.start)).total_seconds() / 3600
                 cost += hours * slot.planning_rate
                 peak_premium += hours * max(0.0, slot.planning_rate - peak_rate)
-        return cost, peak_premium
+                if slot.planning_rate >= upper_quartile:
+                    expensive_cost += hours * slot.planning_rate
+        return cost, peak_premium, expensive_cost
 
-    cost, peak_premium = expenditure(result)
-    if peak_premium <= 0:
-        return result
-    # A larger search carries more partly charged slab states into the peak.
-    # Bias this search away from the highest rates, then compare actual modeled
-    # spending and comfort before accepting any substitution.
-    preheated = _search_room_plan(
-        room, model, temperature, outdoor, slots, now, baseline, water_factor, fireplace,
-        peak_rate=peak_rate,
-    )
-    if preheated is not None:
-        candidate, candidate_score = preheated
-        candidate_cost, candidate_premium = expenditure(candidate)
-        limit_risk, target_shortfall, _ = score
-        candidate_limit_risk, candidate_shortfall, _ = candidate_score
-        maintains_comfort = (
-            candidate_limit_risk <= limit_risk and candidate_shortfall <= target_shortfall
+    cost, peak_premium, expensive_cost = expenditure(result)
+    if peak_premium > 0:
+        # Keep a wider range of partly charged slab states through the peak.
+        preheated = _search_room_plan(
+            room, model, temperature, outdoor, slots, now, baseline, water_factor, fireplace,
+            peak_rate=peak_rate,
         )
-        saves_peak_cost = candidate_cost <= cost + 1e-6 and candidate_premium < peak_premium - 1e-6
-        if maintains_comfort and saves_peak_cost:
+        if preheated is not None:
+            candidate, candidate_score = preheated
+            candidate_cost, candidate_premium, candidate_expensive = expenditure(candidate)
+            if (candidate_score[0] <= score[0] and candidate_score[1] <= score[1]
+                    and candidate_cost <= cost + 1e-6 and candidate_premium < peak_premium - 1e-6):
+                result, score = candidate, candidate_score
+                cost, peak_premium = candidate_cost, candidate_premium
+                expensive_cost = candidate_expensive
+
+    # A short price spike can hide a long, costly shoulder below peak_rate.
+    # Try storing heat in the cheapest quarter before that demand. Use the
+    # original rates to decide whether the entire alternative is worthwhile.
+    last_expensive = max((
+        slot.start for slot, row in zip(active_slots, result['slots'])
+        if row['predicted_demand'] and slot.planning_rate > expensive_rate
+    ), default=None)
+    if last_expensive is None or not any(
+        slot.start < last_expensive and slot.planning_rate <= cheap_rate for slot in active_slots
+    ):
+        return result
+
+    stored = _search_room_plan(
+        room, model, temperature, outdoor, slots, now, baseline, water_factor, fireplace,
+        storage_until=last_expensive, storage_rate=cheap_rate,
+    )
+    if stored is not None:
+        candidate, candidate_score = stored
+        candidate_cost, candidate_premium, candidate_expensive = expenditure(candidate)
+        if (candidate_score[0] <= score[0] and candidate_score[1] <= score[1]
+                and candidate_cost < cost - 1e-6 and candidate_premium <= peak_premium
+                and candidate_expensive <= expensive_cost):
+            result, score = candidate, candidate_score
+            cost, peak_premium, expensive_cost = candidate_cost, candidate_premium, candidate_expensive
+
+    profile = room.get('floor_profile')
+    if profile is None or min(outdoor) >= 0:
+        return result
+    # When a cold slab reheats slowly, start earlier only if that displaces
+    # later demand. Check the same commands for overheating and cost if the
+    # floor responds as quickly as the configured house-wide estimate.
+    slower = _search_room_plan(
+        {**room, 'lag_hours': profile.lag}, {**model, 'response': profile.response},
+        temperature, outdoor, slots, now, baseline, water_factor, fireplace,
+    )
+    if slower is None:
+        return result
+    candidate, candidate_score = slower
+    candidate_cost, candidate_premium, candidate_expensive = expenditure(candidate)
+    if (candidate_score[0] > score[0] or candidate_score[1] > score[1]
+            or candidate_cost >= cost or candidate_premium > peak_premium
+            or candidate_expensive > expensive_cost):
+        return result
+    earlier = any(
+        slot.start < last_expensive and slot.planning_rate <= typical_rate
+        and early['heat'] and early['predicted_demand'] and not normal['predicted_demand']
+        for slot, early, normal in zip(active_slots, candidate['slots'], result['slots'])
+    )
+    if not earlier:
+        return result
+    checked = _search_room_plan(
+        room, model, temperature, outdoor, slots, now, baseline, water_factor, fireplace,
+        fixed_schedule=candidate['slots'],
+    )
+    if checked is not None:
+        verified, verified_score = checked
+        verified_cost, verified_premium, verified_expensive = expenditure(verified)
+        # Within the six-hour calibration window require the faster response
+        # to maintain comfort too. Continue to check limits for the full plan.
+        check_until = now + timedelta(hours=6)
+        early_drop = any(
+            row['temperature'] < min(original['temperature'], row.get('price_flex_target', baseline))
+            for slot, row, original in zip(active_slots, verified['slots'], result['slots'])
+            if slot.start < check_until
+        )
+        if (not early_drop and verified_score[0] <= score[0] and verified_cost <= cost
+                and verified_premium <= peak_premium and verified_expensive <= expensive_cost):
             return candidate
     return result
 
@@ -1108,6 +1176,8 @@ def _search_room_plan(
     outdoor: list[float], slots: list[Slot], now: datetime, baseline: float,
     water_factor: float, fireplace: bool, *, coast_until: datetime | None = None,
     peak_rate: float | None = None,
+    storage_until: datetime | None = None, storage_rate: float = 0.0,
+    fixed_schedule: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], tuple[float, float, float]] | None:
     """Search a bounded set of schedules, preferring safety, comfort, then cost.
 
@@ -1181,6 +1251,10 @@ def _search_room_plan(
         search_rate = planning_rate
         if peak_rate is not None:
             search_rate += max(0.0, planning_rate - peak_rate)
+        elif storage_until is not None and slot.start < storage_until and planning_rate <= storage_rate:
+            # Remove the upfront cost from this search only, so early storage
+            # survives pruning until the avoided later demand can be valued.
+            search_rate = min(0.0, planning_rate)
         hours = (slot.end - max(now, slot.start)).total_seconds() / 3600
         if hours <= 0:
             continue
@@ -1210,11 +1284,16 @@ def _search_room_plan(
 
         for (violation, shortfall, cost, current_temperature, response,
              last_mode, run_duration, reduction_credit, path) in beam:
-            for mode in (0, 1, 2):
+            modes = (0, 1, 2)
+            if fixed_schedule is not None:
+                scheduled = fixed_schedule[len(path)]
+                reduced = scheduled['mode'] == 'reduced' and not flex_active
+                modes = (2 if scheduled['heat'] else int(reduced),)
+            for mode in modes:
                 boosted = mode == 2
                 if coasting and boosted:
                     continue
-                if mode == 1 and (
+                if fixed_schedule is None and mode == 1 and (
                     flex_active or not reduction_credit or last_mode == 2
                     or response <= .05 or planning_rate <= high_price
                 ):
@@ -1262,7 +1341,7 @@ def _search_room_plan(
                     demand = boosted
                 else:
                     demand = current_temperature < requested_target
-                    if (boosted and not demand and not committed_now
+                    if (fixed_schedule is None and boosted and not demand and not committed_now
                             and (last_mode != 2 or run_duration >= minimum_run - 1e-6)):
                         # Above the boosted target this mode adds no heat. Without
                         # this guard, avoiding a target-change penalty can keep an
@@ -1279,7 +1358,9 @@ def _search_room_plan(
                     + model.get('base_gain', 0) + slot_solar + slot_fireplace_heat
                     + heat_transfer(model, current_temperature, neighbors)
                 )
-                if (mode == 1 and predicted < baseline) or (coasting and predicted < coast_target):
+                if (fixed_schedule is None and mode == 1 and predicted < baseline) or (
+                    coasting and predicted < coast_target
+                ):
                     continue
 
                 below_limit = max(0, minimum_temperature - predicted)
@@ -1330,7 +1411,7 @@ def _search_room_plan(
                     mode, next_run_duration, row['reduction_available'], path + [row],
                 ))
 
-        if not candidates and coasting:
+        if not candidates and (coasting or fixed_schedule is not None):
             return None
 
         # Retain different thermal states, not just many near-identical cheap paths.

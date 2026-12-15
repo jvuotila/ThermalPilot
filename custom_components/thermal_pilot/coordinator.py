@@ -5,6 +5,7 @@ from copy import deepcopy
 from functools import partial
 import logging
 import asyncio
+import sqlite3
 from statistics import median
 from zoneinfo import ZoneInfo
 from homeassistant.core import callback
@@ -27,10 +28,12 @@ from .away import update as update_away
 from .fireplaces import active_fireplaces, fireplace_activity
 from .fireplace_surface import WARM_SURFACE_EXCESS, sample_surface, surface_gain_rates, surface_heat_forecast
 from .config import stored_settings, water_distribution, electric_heating, air_room, room_settings, resolved_rooms, zone_rooms, room_electric, price_required, learning_fingerprint, preferred_zone, garage_thermostat, room_heat_source, room_water_distribution, pump_uses_setpoints, pump_temperature_settings, heat_distribution_matches_source, pump_reports_standby_limits
+from .config import room_floor_heating
 from .shared_air import room_groups, coordinate_plans
 from .sources import PriceSourceReader, PRICE_SOURCE_CHOICES, temperature_celsius, temperature_state_celsius, forecast_temperature, read_weather
 from .model import Slot, garage_cycle_plan, number, stamp, initial_model, learn, learning_progress, response_lag, response_step, price_slots, plan, collection_state, thermostat_state, fallback_season, price_forecast_reserve, heat_retention, solar_signal, solar_facing, solar_enabled, floor_response_from_history
 from .model import water_heating_factor
+from .floor_response import FloorResponse, estimate_floor_response
 from .manual_schedule import PLANNING_SECONDS, QUARTER_SECONDS, heating_window
 
 _LOGGER = logging.getLogger(__name__)
@@ -113,6 +116,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         self.planning_water_samples: dict[int, float] = {}
         self.planning_water_source: str | None = None
         self.planning_air_samples: dict[tuple[str, str], dict[int, float]] = {}
+        self.floor_profiles: dict[str, tuple[float, list, FloorResponse | None]] = {}
 
     def stop(self):
         self.history_db.invalidate_chart()
@@ -127,6 +131,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         """Apply new settings under the backup lock before scheduling a refresh."""
         if settings != self.settings:
             self._invalidate_forecast_accuracy()
+            self.floor_profiles.clear()
         self.settings = settings
         self.listen_sources()
         if self.manual_sessions or self.manual_schedules or self._manual_release_pending:
@@ -536,6 +541,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         saved = await self.store.async_load() or {}
         self.garage_door_warnings = saved.get('garage_door_warnings', {})
         self.models = saved.get('models', {})
+        self.floor_profiles.clear()
         self.manual_sessions = saved.get('manual_sessions', {})
         self.manual_schedules = saved.get('manual_schedules', {})
         self._manual_schedule_retry_at = None
@@ -588,10 +594,9 @@ class PilotCoordinator(DataUpdateCoordinator):
     async def restore_floor_response(self, rooms, now, restore_floor_heat: bool):
         """Recover stored slab heat from relay history or a recent checkpoint."""
         floor_rooms = {}
-        if (restore_floor_heat and self.settings['house_distribution'] == 'water_floor'
-                and self.settings['heating_enabled']):
+        if restore_floor_heat and self.settings['heating_enabled']:
             for room in rooms:
-                if not room_water_distribution(room, self.settings) or room['id'] not in self.models:
+                if room['id'] not in self.models or not room_floor_heating(room, self.settings):
                     continue
                 fingerprint = learning_fingerprint(room, self.settings)
                 if self.config_fingerprint.get(room['id']) == fingerprint:
@@ -631,6 +636,35 @@ class PilotCoordinator(DataUpdateCoordinator):
                 response, _ = response_step(response, 0, elapsed_hours, lag_hours)
             model['response'] = response
             model['response_time'] = now_timestamp
+
+    async def planning_floor_response(self, room, model, current, fingerprint) -> FloorResponse | None:
+        """Calibrate once a day off the event loop, then track the actual relay."""
+        room_id = room['id']
+        if (self.settings['house_heated_floor'] != 'concrete_slab'
+                or room.get('shared_air_signature') or current['excluded']
+                or min(model['heated_hours'], model['idle_hours']) < 12):
+            return None
+        now = current['time']
+        cached = self.floor_profiles.get(room_id)
+        if not cached or cached[1] != fingerprint or not 0 <= now - cached[0] < 86400:
+            since = max(now - HISTORY_DAYS * 86400, number(model.get('learning_rate_since'), 0))
+
+            def calibrate(snapshot):
+                history = self.history_db.recent_room_observations([room_id], since, now)
+                return estimate_floor_response(history[room_id], fingerprint, room, snapshot)
+
+            try:
+                profile = await self.hass.async_add_executor_job(calibrate, deepcopy(model))
+            except (sqlite3.Error, ValueError):
+                _LOGGER.warning("Floor history unavailable for %s, using configured lag", room_id,
+                                exc_info=True)
+                profile = None
+            self.floor_profiles[room_id] = (now, fingerprint, profile)
+        else:
+            profile = cached[2]
+        if profile and profile.advance(current):
+            return profile
+        return None
 
     def chart_temperatures(self) -> dict[str, Any]:
         """Read current values even in passive mode; zone policy matches live control."""
@@ -907,6 +941,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         for key in ids:
             self.models.pop(key,None)
             self.previous.pop(key,None)
+            self.floor_profiles.pop(key, None)
 
     async def check_temperature_sensors(self, now, active):
         """Warn once per local day after the configured interval of continuous suspect readings."""
@@ -1228,6 +1263,7 @@ class PilotCoordinator(DataUpdateCoordinator):
             self.season['last_compaction'] = now.isoformat()
         if not heating_active:
             self.previous.clear()
+            self.floor_profiles.clear()
             self.suggested_runs.clear()
             self.session_plans.clear()
             self.planning_air_samples.clear()
@@ -1402,6 +1438,7 @@ class PilotCoordinator(DataUpdateCoordinator):
         for configured_room in primary_rooms+[candidate_room for candidate_room in zone_rooms(self.settings) if candidate_room['heat_control']!='zone_member']:
             room = {**room_settings(configured_room, self.settings), 'water_reference': WATER_REFERENCE}
             room_water = room_water_distribution(room, self.settings)
+            floor_heating = room_floor_heating(room, self.settings)
             room_id = room['id']
             linked_fireplaces = fireplaces_by_room.get(room.get('source_room_id', room_id), [])
             room_active_fireplaces = active_fireplace_ids.intersection(linked_fireplaces)
@@ -1449,8 +1486,7 @@ class PilotCoordinator(DataUpdateCoordinator):
                 self.previous.pop(room_id,None)
             model['solar_context'] = solar_context
             floor_response_time = None
-            if (room_water and self.settings['house_distribution'] == 'water_floor'
-                    and old_fingerprint == fingerprint):
+            if floor_heating and old_fingerprint == fingerprint:
                 floor_response_time = model.get('response_time')
             if floor_response_time is not None:
                 response_age = (now.timestamp() - floor_response_time) / 3600
@@ -1666,8 +1702,7 @@ class PilotCoordinator(DataUpdateCoordinator):
                         'boost': room['boost'], 'setback': room['setback'],
                         'minimum_run_minutes': minimum_run_minutes,
                         'flexible_floor_heating': (
-                            pricing_mode == 'flexible' and room_water
-                            and self.settings['house_distribution'] == 'water_floor'
+                            pricing_mode == 'flexible' and floor_heating
                             and not room.get('is_garage')
                         ),
                         'minimum_pause_minutes': 15, 'boost_resume_after': resume_after,
@@ -1719,6 +1754,10 @@ class PilotCoordinator(DataUpdateCoordinator):
                             settings['fireplace_heat_forecast'] = surface_heat_forecast(
                                 fireplace_rates, room_surfaces, room_slots, now,
                             )
+                        if settings['flexible_floor_heating'] and self.season['collecting']:
+                            profile = await self.planning_floor_response(room, model, current, fingerprint)
+                            if profile:
+                                settings['floor_profile'] = profile
                         result['plan'] = await self.hass.async_add_executor_job(plan, settings, deepcopy(model),
                             planning_temperature, outdoors, room_slots, now, baseline, planning_water_factor, fireplace_fallback)
                         if (room.get('shared_air_signature') and room_id not in blocked_groups
