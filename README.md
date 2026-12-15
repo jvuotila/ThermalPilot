@@ -206,6 +206,25 @@ when the zone controller is disabled: linked entries do not take over the pump.
 A different room thermostat, such as an electric floor heater, stays independent.
 Independent rooms and separate zones still cannot compete for the same pump.
 
+## Preheating electric and hydronic floors
+
+With **Flexible** scheduling, ThermalPilot compares the cost of heating earlier
+with heating during a run of expensive hours. Electric floor heating uses the
+electricity tariff directly. Heating water temperatures and valve timing apply
+only to water-based systems.
+
+For **Concrete slab** floors, ThermalPilot checks up to 30 days of matching
+room temperatures and actual heating activity, including observations saved
+before an update. It repeats the check daily. When a slower response improves
+six-hour temperature forecasts on later observations, the planner can try
+starting earlier ahead of expensive hours in freezing weather. The configured
+response lag stays in place as a fallback. A slab above a basement or crawl
+space also qualifies, as does a concrete floor with an unknown foundation.
+
+This room-specific delay estimate applies to independently controlled floors.
+Shared-air groups, garages and floors assisting a preferred heat pump keep
+their own control logic.
+
 ## Heat pump with electric floor assistance
 
 For a room heated by both an air-to-air heat pump and an electric floor, keep

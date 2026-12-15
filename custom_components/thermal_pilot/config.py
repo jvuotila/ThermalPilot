@@ -471,10 +471,24 @@ def preferred_zone(room: dict, settings: dict) -> dict | None:
     return None
 
 
+def room_floor_heating(room, settings):
+    """Identify floor circuits without applying water valve timing to electric cables."""
+    if settings['house_distribution'] == 'water_floor':
+        return room_water_distribution(room, settings)
+    return (
+        settings['house_distribution'] == 'electric_floor'
+        and settings['house_heat_source'] == 'electric_resistance'
+        and room.get('heat_control', 'house') == 'house'
+        and not room.get('is_garage')
+        and not preferred_zone(room, settings)
+    )
+
+
 def room_settings(room, settings):
     effective = {
         **room,
         'house_construction': settings.get('house_construction', 'unknown'),
+        'house_foundation': settings.get('house_foundation', 'unknown'),
         **{key: settings[key] for key in (
             'lag_hours',
             'curve_warm_temp',

@@ -809,6 +809,129 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
             else:
                 self.hass.services.async_call.assert_not_awaited()
 
+    async def test_floor_profile_is_cached_only_for_matching_slab_heating(self):
+        from thermal_pilot.floor_response import FloorResponse
+        from thermal_pilot.model import initial_model
+
+        room = self.c.settings['rooms'][0]
+        room_id = room['id']
+        self.c.settings.update(pricing_mode='flexible', house_distribution='water_floor',
+                               house_heated_floor='concrete_slab', house_foundation='slab_on_ground')
+        self.c.models[room_id] = {**initial_model(room), 'heated_hours': 40, 'idle_hours': 80}
+        profile = FloorResponse(12, .2, now.timestamp() - 300, 0)
+        with (patch('thermal_pilot.coordinator.estimate_floor_response', return_value=profile) as fit,
+              patch('thermal_pilot.coordinator.plan', return_value=None) as planner,
+              patch('thermal_pilot.coordinator.dt_util.utcnow', return_value=now)):
+            await self.c._async_update_data()
+            await self.c._async_update_data()
+            fit.assert_called_once()
+            self.assertEqual(planner.call_args.args[0]['floor_profile'].lag, 12)
+            self.assertNotIn('floor_profile', self.c.models[room_id])
+            self.c.settings['house_heated_floor'] = 'lightweight'
+            await self.c._async_update_data()
+            self.assertNotIn('floor_profile', planner.call_args.args[0])
+            self.assertTrue(planner.call_args.args[0]['flexible_floor_heating'])
+            self.c.reset_learning(room_id)
+            self.assertNotIn(room_id, self.c.floor_profiles)
+
+    async def test_electric_floor_preheats_without_water_or_valve_offsets(self):
+        from thermal_pilot.model import Slot, initial_model
+
+        room = self.c.settings['rooms'][0]
+        room['baseline'] = 19.5
+        self.c.settings.update(house_heat_source='electric_resistance', house_distribution='electric_floor',
+                               house_heated_floor='lightweight', minimum=18, maximum=24,
+                               start_offset_minutes=5, stop_offset_minutes=10)
+        self.c.models[room['id']] = {**initial_model(room), 'loss': .012, 'gain': .7, 'base_gain': .08}
+        self.hass.states['sensor.room'].state = '20.5'
+        self.hass.states['sensor.out'].state = '-7'
+        self.hass.states.pop('sensor.water')
+        rates = [18]*26 + [30]*12 + [40]*20 + [54]*16 + [38]*10 + [27]*12
+        slots = [Slot(now + timedelta(minutes=15*i), now + timedelta(minutes=15*(i+1)), rate)
+                 for i, rate in enumerate(rates)]
+        with patch('thermal_pilot.coordinator.price_slots', return_value=slots):
+            data = await self.c._async_update_data()
+        plan = data['rooms'][room['id']]['plan']
+        self.assertFalse(data['source_status']['water_required'])
+        self.assertEqual(self.c.previous[room['id']]['water_factor'], 1)
+        self.assertEqual(plan['thermostat_windows'], plan['sessions'])
+        self.assertFalse(plan['comfort_risk'])
+        demand = [row['price'] for row in plan['slots'] if row['predicted_demand']]
+        self.assertIn(18, demand)
+        self.assertLess(max(demand), 40)
+
+    async def test_electric_slab_profile_does_not_require_a_ground_foundation(self):
+        from thermal_pilot.floor_response import FloorResponse
+        from thermal_pilot.model import initial_model
+
+        room = self.c.settings['rooms'][0]
+        self.c.settings.update(house_heat_source='electric_resistance', house_distribution='electric_floor',
+                               house_heated_floor='concrete_slab', house_foundation='basement')
+        self.c.models[room['id']] = {**initial_model(room), 'heated_hours': 40, 'idle_hours': 80}
+        profile = FloorResponse(9, .2, now.timestamp() - 300, 0)
+        with (patch('thermal_pilot.coordinator.estimate_floor_response', return_value=profile) as fit,
+              patch('thermal_pilot.coordinator.plan', return_value=None) as planner):
+            await self.c._async_update_data()
+            self.assertEqual(fit.call_args.args[2]['house_foundation'], 'basement')
+            self.assertEqual(planner.call_args.args[0]['floor_profile'].lag, 9)
+            for distribution, mode in [('electric_floor', 'hourly'), ('electric_panels', 'flexible')]:
+                self.c.settings.update(house_distribution=distribution, pricing_mode=mode)
+                await self.c._async_update_data()
+                self.assertFalse(planner.call_args.args[0]['flexible_floor_heating'])
+                self.assertNotIn('floor_profile', planner.call_args.args[0])
+
+    async def test_first_electric_floor_plan_learns_from_pre_upgrade_history(self):
+        from thermal_pilot.config import learning_fingerprint
+        from thermal_pilot.model import initial_model, response_step
+
+        self.c.settings.update(house_heat_source='electric_resistance', house_distribution='electric_floor',
+                               house_heated_floor='concrete_slab', house_foundation='unknown')
+        room = self.c.settings['rooms'][0]
+        room_id = room['id']
+        fingerprint = learning_fingerprint(room, self.c.settings)
+        # Existing electric floor observations have the distribution suffix
+        # and no foundation or slab type in their learning fingerprint.
+        self.assertEqual(fingerprint[-1], 'electric_floor')
+        self.assertNotIn('concrete_slab', fingerprint)
+        self.assertNotIn('unknown', fingerprint)
+        model = {**initial_model(room), 'loss': .01, 'gain': .65, 'base_gain': .08,
+                 'heated_hours': 210, 'idle_hours': 510, 'learning_rate_since': None}
+        start = (now - timedelta(days=30)).timestamp()
+        temperature, response = 20, 0
+        rows = []
+        for i in range(30 * 96):
+            activity = int(i % 96 < 28)
+            rows.append({
+                'room_id': room_id, 'time': start + 900*i, 'temperature': temperature,
+                'outdoor': -5, 'activity': activity, 'water': None, 'water_factor': 1,
+                'forecast_context': fingerprint + ['wind', 'solar'],
+            })
+            response, average = response_step(response, activity, .25, 12)
+            temperature += .25 * (.01 * (-5 - temperature) + .65 * average + .08)
+        self.c.history_db.append(rows, start)
+        entry = types.SimpleNamespace(entry_id='test', data=self.c.settings, options={})
+        restarted = PilotCoordinator(self.hass, entry)
+        restarted.store.saved = {'models': {room_id: model}, 'fingerprints': {room_id: fingerprint}}
+        await restarted.load()
+        with patch('thermal_pilot.coordinator.plan', return_value=None) as planner:
+            await restarted._async_update_data()
+        self.assertEqual(planner.call_args.args[0]['floor_profile'].lag, 12)
+        self.assertEqual(restarted.settings['lag_hours'], 3)
+        self.assertEqual(restarted.models[room_id]['heated_hours'], 210)
+
+    async def test_unavailable_floor_history_falls_back_to_configured_lag(self):
+        import sqlite3
+        from thermal_pilot.model import initial_model
+
+        room = self.c.settings['rooms'][0]
+        self.c.settings.update(pricing_mode='flexible', house_distribution='water_floor',
+                               house_heated_floor='concrete_slab', house_foundation='slab_on_ground')
+        self.c.models[room['id']] = {**initial_model(room), 'heated_hours': 50, 'idle_hours': 80}
+        with (patch('thermal_pilot.coordinator.estimate_floor_response', side_effect=sqlite3.Error),
+              self.assertLogs('thermal_pilot.coordinator', level='WARNING')):
+            data = await self.c._async_update_data()
+        self.assertIsNotNone(data['rooms'][room['id']]['plan'])
+
     async def test_brief_restart_keeps_floor_heat_available_to_the_tariff_plan(self):
         from thermal_pilot.config import learning_fingerprint
         from thermal_pilot.model import Slot, initial_model
@@ -850,6 +973,13 @@ class CoordinatorTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(plan['comfort_risk'])
 
     async def test_restart_recovers_floor_heat_from_observed_relays(self):
+        await self.check_restart_recovers_floor_heat()
+
+    async def test_restart_recovers_electric_floor_heat_from_observed_relays(self):
+        self.c.settings.update(house_heat_source='electric_resistance', house_distribution='electric_floor')
+        await self.check_restart_recovers_floor_heat()
+
+    async def check_restart_recovers_floor_heat(self):
         from math import exp
         from thermal_pilot.config import learning_fingerprint
         from thermal_pilot.model import Slot, initial_model
