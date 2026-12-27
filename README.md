@@ -4,7 +4,7 @@ Shift electric heating toward cheaper electricity periods while keeping rooms
 within their comfort limits. ThermalPilot learns each room’s heating and cooling
 response and shows proposed schedules before you enable real control.
 
-Version **0.9.133 — experimental simulation-first Home Assistant custom integration**.
+Version **1.0.0 — simulation-first Home Assistant custom integration**.
 
 ![Total electricity prices and room heating timelines](docs/screenshots/electricity-and-heating.png)
 
@@ -593,8 +593,7 @@ temperatures, and Panasonic Aquarea / HeishaMon heating-water filtering.
 [PolyForm Noncommercial 1.0.0](LICENSE). Commercial use is not licensed; versions
 through v0.1.40 retain their original MIT terms.
 
-ThermalPilot is experimental software, provided without warranty. Energy savings
-are not guaranteed.
+ThermalPilot is provided without warranty. Energy savings are not guaranteed.
 
 
 ### Timed manual heating and cooling
