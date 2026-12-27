@@ -833,7 +833,113 @@ class TransferTariffTests(unittest.TestCase):
             self.assertEqual(slots[0].price,price)
 
 
+class FloorResponseTests(unittest.TestCase):
+    def setUp(self):
+        self.model = {'loss': .01, 'gain': .65, 'base_gain': .08}
+        self.room = {'lag_hours': 3}
+        self.fingerprint = ['climate.floor', 'sensor.room']
+
+    def observations(self, lag):
+        from thermal_pilot.model import response_step
+
+        temperature = 20
+        response = 0
+        rows = []
+        for index in range(12 * 96):
+            activity = int(index % 96 < 28)
+            rows.append({
+                'time': NOW.timestamp() + index * 900, 'temperature': temperature,
+                'activity': activity, 'suggested_heat': not activity, 'outdoor': -5,
+                'forecast_context': self.fingerprint + ['sensor.wind'],
+            })
+            response, average = response_step(response, activity, .25, lag)
+            temperature += .25 * (.01 * (-5 - temperature) + .65 * average + .08)
+        return rows
+
+    def test_learns_from_relay_history_and_validates_on_later_windows(self):
+        from thermal_pilot.floor_response import estimate_floor_response
+
+        rows = self.observations(12)
+        profile = estimate_floor_response(rows, self.fingerprint, self.room, self.model)
+        self.assertEqual(profile.lag, 12)
+        stored = profile.response
+        self.assertTrue(profile.advance({'time': profile.time + 300, 'activity': 1}))
+        self.assertLess(profile.response, stored)
+        self.assertFalse(profile.advance({'time': profile.time + 1800, 'activity': 0}))
+        self.assertIsNone(estimate_floor_response(self.observations(3), self.fingerprint, self.room, self.model))
+        rows[-4 * 96:] = self.observations(3)[-4 * 96:]
+        self.assertIsNone(estimate_floor_response(rows, self.fingerprint, self.room, self.model))
+
+    def test_unreliable_or_unmatched_history_keeps_configured_lag(self):
+        from thermal_pilot.floor_response import estimate_floor_response
+
+        rows = self.observations(12)
+        for observations in (
+            rows[:96], rows[:-10] + rows[-1:],
+            [{**row, 'activity': 0} for row in rows],
+            [{**row, 'forecast_context': ['other']} for row in rows],
+            [{**row, 'excluded': True} for row in rows],
+            rows[:-1] + [{**rows[-1], 'activity': None}],
+        ):
+            self.assertIsNone(estimate_floor_response(observations, self.fingerprint, self.room, self.model))
+
+
 class PreheatingSearchTests(unittest.TestCase):
+    def test_expensive_morning_is_not_hidden_by_a_higher_afternoon_peak(self):
+        room = {
+            **DEFAULTS, **ROOM_DEFAULTS, 'minimum': 18, 'maximum': 24,
+            'lag_hours': 3, 'minimum_run_minutes': 60, 'boost': 1.5, 'setback': -1,
+            'flexible_floor_heating': True,
+        }
+        model = {**initial_model(room), 'loss': .012, 'gain': .7, 'base_gain': .08}
+        rates = [18]*26 + [30]*12 + [40]*20 + [54]*16 + [38]*10 + [27]*12
+        slots = PlannerTests().slots(rates, minutes=15)
+        planned = plan(room, model, 20.5, [-7]*len(slots), slots, NOW, 19.5)
+        demand = [row['price'] for row in planned['slots'] if row['predicted_demand']]
+        self.assertIn(18, demand)
+        self.assertNotIn(40, demand)
+        self.assertNotIn(54, demand)
+        self.assertFalse(planned['comfort_risk'])
+        self.assertGreaterEqual(planned['forecast_minimum'], 19.5)
+
+        # A tariff spike can disappear after accounting for heat pump COP.
+        flat_cost = [Slot(slot.start, slot.end, slot.price, 20) for slot in slots]
+        regular = plan({**room, 'flexible_floor_heating': False}, model, 20.5,
+                       [-7]*len(slots), flat_cost, NOW, 19.5)
+        self.assertEqual(plan(room, model, 20.5, [-7]*len(slots), flat_cost, NOW, 19.5), regular)
+
+    def test_cold_slab_starts_charging_the_previous_evening(self):
+        from thermal_pilot.floor_response import FloorResponse
+
+        room = {
+            **DEFAULTS, **ROOM_DEFAULTS, 'minimum': 18, 'maximum': 24,
+            'lag_hours': 3, 'minimum_run_minutes': 60, 'boost': 1.5, 'setback': -1,
+            'flexible_floor_heating': True,
+        }
+        model = {**initial_model(room), 'loss': .009, 'gain': .47, 'base_gain': .08}
+        rates = [25]*12 + [23]*12 + [19]*20 + [26]*8 + [33]*6 + [40]*20 + [52]*20 + [44]*6 + [34]*6 + [27]*6
+        evening = NOW - timedelta(hours=5)
+        slots = [Slot(slot.start - timedelta(hours=5), slot.end - timedelta(hours=5), slot.price)
+                 for slot in PlannerTests().slots(rates, minutes=15)]
+        outdoor = [-5]*20 + [-7]*40 + [-9]*(len(slots) - 60)
+        regular = plan(room, model, 20.4, outdoor, slots, evening, 19.5, 1.08)
+        room['floor_profile'] = FloorResponse(12, .17, evening.timestamp(), 0)
+        stored = plan(room, model, 20.4, outdoor, slots, evening, 19.5, 1.08)
+
+        def demand(result):
+            return [row['price'] for row in result['slots'] if row['predicted_demand']]
+
+        self.assertGreater(sum(row['predicted_demand'] for row in stored['slots'][:20]),
+                           sum(row['predicted_demand'] for row in regular['slots'][:20]))
+        self.assertIn(40, demand(regular))
+        self.assertLess(max(demand(stored)), 40)
+        self.assertLess(sum(demand(stored)), sum(demand(regular)))
+        self.assertFalse(stored['comfort_risk'])
+        self.assertGreaterEqual(stored['forecast_minimum'], 19.5)
+        self.assertLessEqual(stored['forecast_maximum'], room['maximum'])
+        self.assertEqual(model['response'], 0)
+        self.assertEqual(room['lag_hours'], 3)
+
     def test_flexible_floor_moves_heating_from_peak_to_cheaper_overnight_slots(self):
         room = {
             **DEFAULTS, **ROOM_DEFAULTS, 'minimum': 18, 'maximum': 24,

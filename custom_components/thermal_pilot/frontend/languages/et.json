@@ -2,6 +2,8 @@
   "language": "et",
   "name": "Eesti",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Garaaži minimaalne kütteaeg (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Elektrihind ei katkesta kütmist enne selle aja möödumist. Ülemine temperatuuripiir ja avatud ukse kaitse on tähtsamad.",
     "Next level: {level}.": "Järgmine tase: {level}.",
     "{target} per room.": "{target} iga ruumi kohta.",
     "Lowest: {room} ({current} h).": "Väikseim kogus: {room} ({current} h).",

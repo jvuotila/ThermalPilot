@@ -1,6 +1,6 @@
 """ThermalPilot constants; scheduled control is opt-in; simulation is enabled by default."""
 DOMAIN = 'thermal_pilot'
-VERSION = '0.9.133'
+VERSION = '1.0.0'
 PLATFORMS = ['sensor', 'binary_sensor', 'switch']
 RESERVE_HOURS = 6.0
 ARCHIVE_KEEP_DAYS = 7
@@ -46,7 +46,7 @@ ROOM_DEFAULTS = {
     'baseline': 20.0, 'heating_priority': 'independent', 'assist_below_target': 0.5,
     'is_garage': False, 'heat_control': 'house', 'heating_zone_id': '',
     'garage_construction':'unknown', 'garage_minimum': 5.0, 'garage_maximum': 9.0,
-    'garage_heat_source': 'house', 'garage_use_fan_only': True, 'garage_strategy': 'temperature', 'garage_heat_target': 16.0,
+    'garage_heat_source': 'house', 'garage_use_fan_only': True, 'garage_minimum_run_minutes': 15, 'garage_strategy': 'temperature', 'garage_heat_target': 16.0,
     'garage_fan_heat': '', 'garage_fan_idle': '', 'garage_fan_presence': '', 'garage_swing': '', 'garage_swing_idle': '',
     'garage_door_entities': [], 'garage_door_delay': 60, 'garage_door_warning_minutes': 10,
     'garage_presence_entities': [],

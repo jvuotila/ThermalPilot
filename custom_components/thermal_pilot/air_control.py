@@ -1,6 +1,7 @@
 """Staged mode control for air-to-air pumps and independent garage thermostats."""
 from typing import Any
 import asyncio
+from .const import ROOM_DEFAULTS
 from .model import number
 from .sources import temperature_state_celsius
 from .config import resolved_rooms, zone_rooms, garage_sensor_lists, garage_thermostat, room_heat_source, pump_uses_setpoints, pump_temperature_settings, pump_reports_standby_limits
@@ -72,6 +73,14 @@ class AirHeatPumpControl:
         self.reconciled = set()
         self.lock = asyncio.Lock()
         self.deadlines = []
+
+    def garage_run_until(self, room):
+        cycle = self.cycles.get(room['id'], {})
+        started = cycle.get('garage_run_started')
+        if started is None or cycle['signature'][0] != room['thermostat']:
+            return None
+        minutes = room.get('garage_minimum_run_minutes', ROOM_DEFAULTS['garage_minimum_run_minutes'])
+        return started + minutes * 60
 
     def intent(
         self, room: dict[str, Any], settings: dict[str, Any], now: float,
@@ -191,17 +200,43 @@ class AirHeatPumpControl:
         elif doors_valid:
             self.doors.pop(room_id, None)
 
+        automatic_garage_pump = (
+            garage and not thermostat and not manual and not room.get('solar_session')
+            and not room.get('solar_session_ended') and not room.get('manual_session_ended')
+            and (not use_setpoints or room['garage_strategy'] != 'temperature')
+        )
+        run_started = old_cycle.get('garage_run_started') if old_cycle.get('signature') == signature else None
+        reported_heating = bool(state and state.state == 'heat' and state.attributes.get('hvac_action') == 'heating')
+        confirmed = run_started is not None and old_cycle.get('garage_run_confirmed', False)
+        minutes = room.get('garage_minimum_run_minutes', ROOM_DEFAULTS['garage_minimum_run_minutes'])
+        # Start the full minimum at the first device heating acknowledgement when available.
+        if run_started is not None and reported_heating and not confirmed:
+            run_started = now
+        hold_run = automatic_garage_pump and run_started is not None and now < run_started + minutes * 60
+
+        def record_cycle(active, price_paused=False):
+            cycle = {'signature': signature, 'heating': active}
+            if price_paused:
+                cycle['garage_cycle_paused'] = True
+            if active and automatic_garage_pump:
+                started = run_started if run_started is not None else now
+                cycle.update(garage_run_started=started, garage_run_confirmed=confirmed or reported_heating)
+                deadline = started + minutes * 60
+                if deadline > now:
+                    self.deadlines.append(deadline)
+            self.cycles[room_id] = cycle
+
         cycle_requested = heating or garage_cycle_paused
         price_pause = (
             price_aware_garage and cycle_requested and planned is not None
             and planned.get('garage_price_pause', False) and temperature is not None
-            and temperature > lower_limit
+            and temperature > lower_limit and not hold_run
         )
         if price_aware_garage and not manual and use_setpoints:
             automatic_heat = enabled and not release and temperature is not None and outdoor is not None
             cycle_requested = bool(
                 automatic_heat and outdoor <= lower_limit and not too_warm
-                and (temperature < lower_limit or cycle_requested)
+                and (temperature < lower_limit or cycle_requested or hold_run)
             )
 
         if use_setpoints and not manual and doors_valid and not paused and (not door_open or heating):
@@ -241,18 +276,18 @@ class AirHeatPumpControl:
                 else:
                     target = boosted_target
                     reason = 'Garage temperature cycle'
+            elif garage and hold_run and outdoor <= lower_limit:
+                target = boosted_target
+                boost_active = True
+                reason = 'Garage temperature cycle'
             elif planned and (not garage or room['garage_strategy'] == 'tariff'):
                 target = max(minimum, min(maximum, planned.get('setpoint', normal_target)))
                 planned_mode = planned.get('mode')
                 boost_active = (planned_mode == 'boost' if planned_mode is not None
                                 else planned.get('heat', target > normal_target))
                 reason = 'Pump thermostat: scheduled target'
-            if price_aware_garage:
-                self.cycles[room_id] = {
-                    'signature': signature,
-                    'heating': target > normal_target,
-                    'garage_cycle_paused': cycle_requested and price_pause,
-                }
+            if garage:
+                record_cycle(target > normal_target, reason == 'Tariff standby')
             use_standby_settings = not garage and not boost_active
             fan = airflow.get(prefix + ('fan_idle' if use_standby_settings else 'fan_heat'), '')
             swing = airflow.get(prefix + ('swing_idle' if use_standby_settings else 'swing'), '')
@@ -312,6 +347,9 @@ class AirHeatPumpControl:
             elif temperature < lower_limit:
                 heating = True
                 reason = 'Garage below lower limit'
+            elif hold_run:
+                heating = True
+                reason = 'Garage temperature cycle'
             elif price_pause:
                 heating = False
                 resume_cycle = True
@@ -349,9 +387,10 @@ class AirHeatPumpControl:
             mode = 'heat'
         elif not manual and garage and outdoor is not None and (outdoor > lower_limit) and (not paused) and valid:
             mode = 'off'
-        self.cycles[room_id] = {'signature': signature, 'heating': heating}
-        if resume_cycle:
-            self.cycles[room_id]['garage_cycle_paused'] = True
+        if garage:
+            record_cycle(heating, resume_cycle)
+        else:
+            self.cycles[room_id] = {'signature': signature, 'heating': heating}
         fan_key = 'fan_heat' if heating else 'fan_idle'
         fan = airflow.get(prefix + fan_key, '')
         if garage and mode != 'off':

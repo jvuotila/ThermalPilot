@@ -4,7 +4,7 @@ Shift electric heating toward cheaper electricity periods while keeping rooms
 within their comfort limits. ThermalPilot learns each room’s heating and cooling
 response and shows proposed schedules before you enable real control.
 
-Version **0.9.133 — experimental simulation-first Home Assistant custom integration**.
+Version **1.0.0 — simulation-first Home Assistant custom integration**.
 
 ![Total electricity prices and room heating timelines](docs/screenshots/electricity-and-heating.png)
 
@@ -205,6 +205,25 @@ room entries provide their individual temperature readings. This also applies
 when the zone controller is disabled: linked entries do not take over the pump.
 A different room thermostat, such as an electric floor heater, stays independent.
 Independent rooms and separate zones still cannot compete for the same pump.
+
+## Preheating electric and hydronic floors
+
+With **Flexible** scheduling, ThermalPilot compares the cost of heating earlier
+with heating during a run of expensive hours. Electric floor heating uses the
+electricity tariff directly. Heating water temperatures and valve timing apply
+only to water-based systems.
+
+For **Concrete slab** floors, ThermalPilot checks up to 30 days of matching
+room temperatures and actual heating activity, including observations saved
+before an update. It repeats the check daily. When a slower response improves
+six-hour temperature forecasts on later observations, the planner can try
+starting earlier ahead of expensive hours in freezing weather. The configured
+response lag stays in place as a fallback. A slab above a basement or crawl
+space also qualifies, as does a concrete floor with an unknown foundation.
+
+This room-specific delay estimate applies to independently controlled floors.
+Shared-air groups, garages and floors assisting a preferred heat pump keep
+their own control logic.
 
 ## Heat pump with electric floor assistance
 
@@ -574,8 +593,7 @@ temperatures, and Panasonic Aquarea / HeishaMon heating-water filtering.
 [PolyForm Noncommercial 1.0.0](LICENSE). Commercial use is not licensed; versions
 through v0.1.40 retain their original MIT terms.
 
-ThermalPilot is experimental software, provided without warranty. Energy savings
-are not guaranteed.
+ThermalPilot is provided without warranty. Energy savings are not guaranteed.
 
 
 ### Timed manual heating and cooling

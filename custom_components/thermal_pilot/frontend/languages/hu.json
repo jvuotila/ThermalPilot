@@ -2,6 +2,8 @@
   "language": "hu",
   "name": "Magyar",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Garázsfűtés minimális időtartama (perc)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Az áram ára csak ennyi idő után szakíthatja meg a fűtést. A felső hőmérsékleti határ és a nyitott ajtó védelme elsőbbséget élvez.",
     "Next level: {level}.": "Következő szint: {level}.",
     "{target} per room.": "{target} helyiségenként.",
     "Lowest: {room} ({current} h).": "A legkevesebb: {room} ({current} óra).",

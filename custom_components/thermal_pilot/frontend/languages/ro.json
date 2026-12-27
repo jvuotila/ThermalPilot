@@ -2,6 +2,8 @@
   "language": "ro",
   "name": "Română",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Durata minimă de încălzire a garajului (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Prețul energiei nu întrerupe încălzirea înainte de acest interval. Limita superioară de temperatură și protecția ușii au prioritate.",
     "Next level: {level}.": "Nivelul următor: {level}.",
     "{target} per room.": "{target} pentru fiecare cameră.",
     "Lowest: {room} ({current} h).": "Valoarea minimă: {room} ({current} h).",

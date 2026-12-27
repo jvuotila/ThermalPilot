@@ -137,6 +137,15 @@ class AssistanceCoordinatorTests(unittest.IsolatedAsyncioTestCase):
         self.room['heating_priority']='independent'
         self.assertTrue(price_required(self.c.settings))
 
+    async def test_flexible_prices_do_not_override_heat_pump_priority(self):
+        self.c.settings.update(price_entity='sensor.price', pricing_mode='flexible')
+        self.hass.states['sensor.price'].attributes['today'] = [5]*32 + [50]*64
+        with patch.object(self.c, 'planning_floor_response') as estimate:
+            data = await self.c._async_update_data()
+        estimate.assert_not_called()
+        self.assertIsNone(data['rooms'][self.rid]['plan'])
+        self.assertEqual(self.floor_target(), 19.5)
+
     async def test_pump_and_floor_are_requested_together_only_when_needed(self):
         await self.apply()
         self.assertEqual(self.floor_target(),19.5)

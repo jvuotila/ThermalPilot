@@ -2,6 +2,8 @@
   "language": "lv",
   "name": "Latviešu",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Garāžas apsildes minimālais ilgums (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Elektrības cena nepārtrauc apsildi pirms šā laika. Augšējai temperatūras robežai un atvērtu durvju aizsardzībai ir priekšroka.",
     "Next level: {level}.": "Nākamais līmenis: {level}.",
     "{target} per room.": "{target} katrai telpai.",
     "Lowest: {room} ({current} h).": "Vismazāk: {room} ({current} h).",

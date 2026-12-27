@@ -2,6 +2,8 @@
   "language": "pl",
   "name": "Polski",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Minimalny czas ogrzewania garażu (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Cena prądu może przerwać cykl dopiero po tym czasie. Górna granica temperatury i ochrona przy otwartej bramie mają pierwszeństwo.",
     "Next level: {level}.": "Następny poziom: {level}.",
     "{target} per room.": "{target} w każdym pomieszczeniu.",
     "Lowest: {room} ({current} h).": "Najmniej: {room} ({current} godz.).",

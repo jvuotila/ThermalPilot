@@ -2,6 +2,8 @@
   "language": "is",
   "name": "Íslenska",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Lágmarkslengd upphitunar í bílskúr (mín.)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Rafmagnsverð stöðvar ekki upphitun fyrr en að þessum tíma liðnum. Efri hitamörk og hurðarvörn ganga fyrir.",
     "Next level: {level}.": "Næsta stig: {level}.",
     "{target} per room.": "{target} í hverju herbergi.",
     "Lowest: {room} ({current} h).": "Minnst: {room} ({current} klst.).",

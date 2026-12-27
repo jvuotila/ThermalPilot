@@ -203,8 +203,20 @@ class AirTests(unittest.IsolatedAsyncioTestCase):
         sensor.state = '9.9'
         self.assertEqual(self.intent(90)['mode'], 'fan_only')
 
+    def test_garage_minimum_run_setting_defaults_and_validates_whole_minutes(self):
+        for minutes in (15, 20, 30, 120):
+            self.room['garage_minimum_run_minutes'] = minutes
+            self.assertEqual(validate(self.settings, self.hass)['rooms'][0]['garage_minimum_run_minutes'], minutes)
+        for minutes in (14, 20.5, 121):
+            self.room['garage_minimum_run_minutes'] = minutes
+            with self.assertRaises(ValueError):
+                validate(self.settings, self.hass)
+        del self.room['garage_minimum_run_minutes']
+        self.assertEqual(stored_settings(self.settings, {})['rooms'][0]['garage_minimum_run_minutes'], 15)
+
     def test_price_aware_garage_pauses_and_resumes_inside_its_limits(self):
-        self.room.update(garage_strategy='price_aware_limits', garage_minimum=7, garage_maximum=10)
+        self.room.update(garage_strategy='price_aware_limits', garage_minimum=7, garage_maximum=10,
+                         garage_minimum_run_minutes=30)
         self.assertEqual(validate(self.settings, self.hass)['rooms'][0]['garage_strategy'], 'price_aware_limits')
         expensive = {'garage_price_pause': True}
         sensor = self.hass.states['sensor.garage']
@@ -220,20 +232,20 @@ class AirTests(unittest.IsolatedAsyncioTestCase):
                 intent = self.intent(planned=expensive)
                 self.assertEqual((intent['mode'], intent['target']), ('heat', active_target))
                 sensor.state = '8'
-                intent = self.intent(planned=expensive)
-                self.assertEqual((intent['mode'], intent['target']), (standby, idle_target))
-                sensor.state = '7'
-                intent = self.intent(planned=expensive)
+                intent = self.intent(1799, planned=expensive)
                 self.assertEqual((intent['mode'], intent['target']), ('heat', active_target))
-                sensor.state = '8'
-                self.assertEqual(self.intent(planned=expensive)['reason'], 'Tariff standby')
-                # The cycle resumes if the price plan expires or prices go missing.
-                self.assertEqual(self.intent()['target'], active_target)
+                self.assertEqual(self.control.garage_run_until(self.room), 1800)
+                intent = self.intent(1800, planned=expensive)
+                self.assertEqual((intent['mode'], intent['target']), (standby, idle_target))
+                self.assertEqual(intent['reason'], 'Tariff standby')
+                # Once the price plan expires, a new run gets a new minimum.
+                self.assertEqual(self.intent(1810)['target'], active_target)
+                self.assertEqual(self.control.garage_run_until(self.room), 3610)
                 sensor.state = '10'
-                intent = self.intent()
+                intent = self.intent(1820)
                 self.assertEqual((intent['mode'], intent['target']), (standby, idle_target))
                 sensor.state = '9.9'
-                self.assertEqual(self.intent()['target'], idle_target)
+                self.assertEqual(self.intent(1830)['target'], idle_target)
 
     async def test_presence_fan_and_door_pause(self):
         self.room.update(garage_door_entities=['binary_sensor.door'],garage_presence_entities=['binary_sensor.presence'])
@@ -645,18 +657,19 @@ class AirTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.hass.services.async_call.call_args.args[2]['temperature'], 18)
 
         sensor.state = '8'
-        await apply(50, {'garage_price_pause': True})
+        self.assertEqual(self.intent(50, planned={'garage_price_pause': True})['mode'], 'heat')
+        await apply(900, {'garage_price_pause': True})
         self.assertEqual(self.hass.services.async_call.call_args.args[2]['hvac_mode'], 'fan_only')
         self.pump.state = 'fan_only'
         self.pump.attributes.update(min_temp=0, max_temp=1)
-        await apply(60)
+        await apply(910)
         self.assertEqual(self.hass.services.async_call.call_args.args[2]['hvac_mode'], 'heat')
         self.pump.state = 'heat'
-        self.assertEqual(await apply(70), [])
+        self.assertEqual(await apply(920), [])
 
         # A temperature limit must still interrupt a pending heat request.
         sensor.state = '10'
-        await apply(80)
+        await apply(930)
         self.assertEqual(self.hass.services.async_call.call_args.args[2]['hvac_mode'], 'fan_only')
 
     def cooling_zone(self,mode='cool'):

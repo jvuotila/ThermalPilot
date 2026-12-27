@@ -2,6 +2,8 @@
   "language": "da",
   "name": "Dansk",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Mindste opvarmningstid i garagen (min)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Elprisen afbryder først opvarmningen efter denne tid. Den øvre temperaturgrænse og beskyttelsen ved åben port har forrang.",
     "Next level: {level}.": "Næste niveau: {level}.",
     "{target} per room.": "{target} i hvert rum.",
     "Lowest: {room} ({current} h).": "Lavest: {room} ({current} t).",

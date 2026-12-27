@@ -144,6 +144,7 @@ ROOM_FIELDS = [
  ('garage_strategy', 'Heating strategy', 'select:temperature,tariff,price_aware_limits'),
  ('garage_minimum', 'Lower temperature limit (°C)', 'number', -5, 25, 0.1),
  ('garage_maximum', 'Upper temperature limit (°C)', 'number', -5, 30, 0.1),
+ ('garage_minimum_run_minutes', 'Garage heat pump minimum run (minutes)', 'number', 15, 120, 1),
  ('garage_use_fan_only', 'Use Fan only between heating runs', 'bool'),
  ('garage_heat_target', 'Heat pump heating setpoint (°C)', 'number', 5, 35, 0.5),
  ('garage_fan_heat', 'Heating fan speed', 'text'),
@@ -470,10 +471,24 @@ def preferred_zone(room: dict, settings: dict) -> dict | None:
     return None
 
 
+def room_floor_heating(room, settings):
+    """Identify floor circuits without applying water valve timing to electric cables."""
+    if settings['house_distribution'] == 'water_floor':
+        return room_water_distribution(room, settings)
+    return (
+        settings['house_distribution'] == 'electric_floor'
+        and settings['house_heat_source'] == 'electric_resistance'
+        and room.get('heat_control', 'house') == 'house'
+        and not room.get('is_garage')
+        and not preferred_zone(room, settings)
+    )
+
+
 def room_settings(room, settings):
     effective = {
         **room,
         'house_construction': settings.get('house_construction', 'unknown'),
+        'house_foundation': settings.get('house_foundation', 'unknown'),
         **{key: settings[key] for key in (
             'lag_hours',
             'curve_warm_temp',
@@ -763,6 +778,9 @@ def validate(payload, hass=None, *, require_outdoor=True, previous_settings=None
             raise ValueError('A garage must have its own heating controller.')
         if room['garage_minimum'] >= room['garage_maximum']:
             raise ValueError('Garage lower limit must be below its upper limit.')
+        if room['garage_minimum_run_minutes'] != int(room['garage_minimum_run_minutes']):
+            raise ValueError('Minimum heating run must be given in whole minutes.')
+        room['garage_minimum_run_minutes'] = int(room['garage_minimum_run_minutes'])
         if room['garage_door_warning_minutes'] != int(room['garage_door_warning_minutes']):
             raise ValueError('Door warning delay must be an integer.')
         if room['garage_door_delay'] != int(room['garage_door_delay']):

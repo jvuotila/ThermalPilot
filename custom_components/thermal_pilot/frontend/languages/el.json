@@ -2,6 +2,8 @@
   "language": "el",
   "name": "Ελληνικά",
   "messages": {
+    "Garage heat pump minimum run (minutes)": "Ελάχιστη διάρκεια θέρμανσης γκαράζ (λεπτά)",
+    "ThermalPilot keeps an automatic garage heating run active for at least this long before pausing for electricity prices. The upper temperature limit and door protection can stop it earlier.": "Η τιμή του ρεύματος δεν διακόπτει τη θέρμανση πριν περάσει αυτός ο χρόνος. Το ανώτατο όριο θερμοκρασίας και η προστασία πόρτας έχουν προτεραιότητα.",
     "Next level: {level}.": "Επόμενο επίπεδο: {level}.",
     "{target} per room.": "{target} ανά δωμάτιο.",
     "Lowest: {room} ({current} h).": "Ελάχιστο: {room} ({current} ώρες).",
